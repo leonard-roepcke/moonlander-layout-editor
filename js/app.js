@@ -1,5 +1,6 @@
 import { focusKey, layerColor, renderBoard } from "./board.js";
 import { createFlashDialog } from "./flash-dialog.js";
+import { createAutoBuilder } from "./autobuild.js";
 import { focusEditor, renderEditor } from "./editor-panel.js";
 import { MAX_LAYERS, parseKeymap, serializeKeymap, withKey, withNewLayer, withoutLastLayer, withSwappedKeys } from "./keymap.js";
 import { connectFolder, folderSyncSupported, hasPermission, rememberFolder, rememberedFolder, requestPermission } from "./sync.js";
@@ -53,6 +54,7 @@ function render() {
   renderBoard(byId("board"), state, { onSelect: selectKey, onSwap: swapKeys, onNavigate: navigateTo, onActivate: activateKey });
   renderEditor(byId("editor"), state, { onChange: setSelectedKey, onDeselect: deselect, onGoToLayer: switchLayer, onSelectKey: jumpToKey });
   state.flashKeys = new Set();
+  scheduleBuild();
 }
 
 function highlightLayer(layer) {
@@ -365,6 +367,21 @@ function showPalette() {
 }
 
 let flashDialog = null;
+const autoBuilder = createAutoBuilder(buildFiles);
+let lastBuiltKeymap = null;
+
+function scheduleBuild() {
+  if (!state.keymap || state.keymap === lastBuiltKeymap) return;
+  lastBuiltKeymap = state.keymap;
+  autoBuilder.schedule();
+}
+
+function showBuildStatus(status) {
+  const button = byId("open-flash");
+  button.dataset.build = status.state;
+  const tips = { idle: "Compile and flash your layout", building: "Building your layout…", ready: "Firmware is up to date: flashing takes seconds", error: `Your layout does not compile: ${status.error}`, offline: "Build helper not running: click to see how to start it" };
+  button.dataset.tip = tips[status.state] ?? tips.idle;
+}
 
 async function buildFiles() {
   if (!state.keymap) throw new Error("Open your layout first.");
@@ -375,7 +392,7 @@ async function buildFiles() {
 }
 
 function showFlash() {
-  flashDialog ??= createFlashDialog({ dialog: byId("flash"), body: byId("flash-body"), getFiles: buildFiles, getKeymap: () => state.keymap });
+  flashDialog ??= createFlashDialog({ dialog: byId("flash"), body: byId("flash-body"), builder: autoBuilder, getKeymap: () => state.keymap });
   flashDialog.open();
 }
 
@@ -479,6 +496,7 @@ async function start() {
   installTheme();
   installTooltips();
   bindControls();
+  autoBuilder.subscribe(showBuildStatus);
   const folderRemembered = folderSyncSupported && (await offerReconnect().then((result) => result !== false).catch(() => false));
   if (!folderRemembered) restoreLastSession();
 }

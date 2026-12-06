@@ -191,9 +191,10 @@ step("one-click flash: compiles via helper, detects the board and flashes", asyn
   assert.equal(result.flashed, true);
   assert.equal(result.revision, "revb");
   await page.screenshot({ path: `${outputDir}/flash.png` });
+  const buildsBefore = await page.evaluate(() => window.mockBuilds.length);
   await page.click(".flash-body button.primary.large");
   await page.waitForSelector("text=Done. Your new layout is on the keyboard.", { timeout: 15000 });
-  assert.equal(await page.evaluate(() => window.mockBuilds.length), 2);
+  assert.equal(await page.evaluate(() => window.mockBuilds.length), buildsBefore, "unchanged layout reuses the background build");
   await page.click("#flash [data-close]");
   await page.evaluate(() => document.activeElement?.blur());
 });

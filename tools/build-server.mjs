@@ -1,14 +1,20 @@
 #!/usr/bin/env node
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fastBuild, fastBuildPossible } from "./fast-build.mjs";
 
 const port = Number(process.env.MOONLANDER_HELPER_PORT ?? 7654);
 const toolsDir = dirname(fileURLToPath(import.meta.url));
-const workDir = join(process.env.MOONLANDER_CACHE ?? join(homedir(), ".cache", "moonlander-layout-editor"), "app_build");
+const cacheDir = process.env.MOONLANDER_CACHE ?? join(homedir(), ".cache", "moonlander-layout-editor");
+const workDir = join(cacheDir, "app_build");
+const qmkDir = join(cacheDir, "qmk_firmware");
+const toolchainBin = join(process.env.ARM_TOOLCHAIN ?? join(homedir(), ".local", "share", "arm-gnu-toolchain"), "bin");
+const keymapName = "layout_editor_layout";
+const fingerprintFile = join(workDir, "fingerprints.json");
 const maxBodyBytes = 2 * 1024 * 1024;
 const buildTimeout = 10 * 60 * 1000;
 const allowedOrigins = [/^https:\/\/leonard-roepcke\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
@@ -28,7 +34,7 @@ function corsHeaders(origin) {
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "content-type",
     "Access-Control-Allow-Private-Network": "true",
-    "Access-Control-Expose-Headers": "x-build-seconds, x-revision",
+    "Access-Control-Expose-Headers": "x-build-seconds, x-build-mode, x-revision",
     Vary: "Origin",
   };
 }
@@ -89,7 +95,28 @@ function runBuild(folder, revision, outputDir) {
   });
 }
 
+function settingsFingerprint(files) {
+  return JSON.stringify([files["config.h"], files["rules.mk"], files["keymap.json"]]);
+}
+
+function storedFingerprints() {
+  return existsSync(fingerprintFile) ? JSON.parse(readFileSync(fingerprintFile, "utf8")) : {};
+}
+
 async function build(files, revision) {
+  const fingerprint = settingsFingerprint(files);
+  const canBeFast = storedFingerprints()[revision] === fingerprint && fastBuildPossible(qmkDir, revision, keymapName);
+  if (canBeFast) {
+    const started = Date.now();
+    const binary = await fastBuild({ qmkDir, revision, keymapName, keymapText: files["keymap.c"], toolchainBin, toolsBin: join(toolsDir, "bin") });
+    return { binary, seconds: (Date.now() - started) / 1000, mode: "fast" };
+  }
+  const result = await fullBuild(files, revision);
+  writeFileSync(fingerprintFile, JSON.stringify({ ...storedFingerprints(), [revision]: fingerprint }));
+  return result;
+}
+
+async function fullBuild(files, revision) {
   const folder = join(workDir, "layout");
   const outputDir = join(workDir, "output");
   rmSync(folder, { recursive: true, force: true });
@@ -98,7 +125,7 @@ async function build(files, revision) {
   Object.entries(files).forEach(([name, content]) => writeFileSync(join(folder, name), content));
   const started = Date.now();
   await runBuild(folder, revision, outputDir);
-  return { binary: readFileSync(join(outputDir, `moonlander_${revision}.bin`)), seconds: (Date.now() - started) / 1000 };
+  return { binary: readFileSync(join(outputDir, `moonlander_${revision}.bin`)), seconds: (Date.now() - started) / 1000, mode: "full" };
 }
 
 function compileErrors(log) {
@@ -118,8 +145,8 @@ async function handleBuild(request, response, origin) {
   const job = queue.then(() => build(payload.files, payload.revision));
   queue = job.catch(() => undefined);
   try {
-    const { binary, seconds } = await job;
-    send(response, 200, { ...corsHeaders(origin), "content-type": "application/octet-stream", "x-build-seconds": seconds.toFixed(1), "x-revision": payload.revision }, binary);
+    const { binary, seconds, mode } = await job;
+    send(response, 200, { ...corsHeaders(origin), "content-type": "application/octet-stream", "x-build-seconds": seconds.toFixed(1), "x-build-mode": mode, "x-revision": payload.revision }, binary);
   } catch (error) {
     sendJson(response, 422, origin, { error: "The layout did not compile.", log: compileErrors(error.log ?? error.message) });
   }

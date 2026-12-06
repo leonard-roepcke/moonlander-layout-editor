@@ -136,3 +136,69 @@ export function withoutLastLayer(keymap) {
   if (keymap.layers.length <= 1) return keymap;
   return { ...keymap, layers: keymap.layers.slice(0, -1) };
 }
+
+const layerFunctionPattern = /^(MO|TG|TO|TT|OSL|DF)\(\s*(\d+)\s*\)$/;
+const layerTapPattern = /^LT\(\s*(\d+)\s*,\s*([\s\S]+)\)$/;
+
+function renumberedKeycode(keycode, removed) {
+  const layerTap = keycode.match(layerTapPattern);
+  if (layerTap) {
+    const layer = Number(layerTap[1]);
+    if (layer === removed) return layerTap[2].trim();
+    return layer > removed ? `LT(${layer - 1}, ${layerTap[2].trim()})` : keycode;
+  }
+  const layerFunction = keycode.match(layerFunctionPattern);
+  if (!layerFunction) return keycode;
+  const layer = Number(layerFunction[2]);
+  if (layer === removed) return "KC_NO";
+  return layer > removed ? `${layerFunction[1]}(${layer - 1})` : keycode;
+}
+
+function ledmapBlock(source) {
+  const start = source.search(/ledmap\s*\[\s*\]\s*\[[^\]]*\]\s*\[\s*3\s*\]\s*=\s*\{/);
+  if (start < 0) return null;
+  const open = source.indexOf("{", start);
+  return { open, close: matchingBrace(source, open) };
+}
+
+function entryRanges(body) {
+  const ranges = [];
+  const pattern = /\[\s*(\d+)\s*\]\s*=\s*\{/g;
+  let match;
+  while ((match = pattern.exec(body)) !== null) {
+    const close = matchingClose(body, match.index + match[0].length - 1, "{", "}");
+    const end = body.slice(close + 1).match(/^\s*,?\s*/)[0].length + close + 1;
+    ranges.push({ layer: Number(match[1]), start: match.index, end, text: body.slice(match.index, end) });
+    pattern.lastIndex = close;
+  }
+  return ranges;
+}
+
+function renumberLedmap(source, removed) {
+  const block = ledmapBlock(source);
+  if (!block) return source;
+  const body = source.slice(block.open + 1, block.close);
+  const kept = entryRanges(body)
+    .filter((entry) => entry.layer !== removed)
+    .map((entry) => (entry.layer > removed ? entry.text.replace(/^\[\s*\d+\s*\]/, `[${entry.layer - 1}]`) : entry.text));
+  const leading = body.match(/^\s*/)[0];
+  const trailing = body.match(/\s*$/)[0];
+  return source.slice(0, block.open + 1) + leading + kept.join("").trimEnd() + trailing + source.slice(block.close);
+}
+
+function renumberLayerColorCases(source, removed) {
+  const casePattern = /(\n[ \t]*)case (\d+):\s*\n[ \t]*set_layer_color\(\2\);\s*\n[ \t]*break;/g;
+  return source.replace(casePattern, (whole, indent, number) => {
+    const layer = Number(number);
+    if (layer === removed) return "";
+    if (layer < removed) return whole;
+    return whole.replace(`case ${layer}:`, `case ${layer - 1}:`).replace(`set_layer_color(${layer})`, `set_layer_color(${layer - 1})`);
+  });
+}
+
+export function withoutLayer(keymap, removed) {
+  if (keymap.layers.length <= 1 || removed < 0 || removed >= keymap.layers.length) return keymap;
+  const layers = keymap.layers.filter((_, layer) => layer !== removed).map((keys) => keys.map((keycode) => renumberedKeycode(keycode, removed)));
+  const source = renumberLayerColorCases(renumberLedmap(keymap.source, removed), removed);
+  return { ...keymap, source, layers };
+}

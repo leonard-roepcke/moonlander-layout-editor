@@ -1,9 +1,8 @@
 import { bootloaderFor, flashFirmware, knownBootloaders, requestBootloader, usbFlashingSupported } from "./flasher.js";
 import { describeKeycode } from "./keycode.js";
 import { element, icon } from "./ui.js";
+import { helperRunning, rememberRevision, rememberedRevision } from "./autobuild.js";
 
-const helperUrl = "http://127.0.0.1:7654";
-const revisionKey = "moonlanderRevision";
 const grantedKey = "moonlanderUsbGranted";
 const installCommand = "~/documents/programming/moonlander-layout-editor/tools/install-helper.sh";
 
@@ -12,31 +11,6 @@ const run = { phase: "idle", compile: "waiting", compileSeconds: 0, device: "wai
 function resetKeyHint(keymap) {
   const location = keymap?.layers.flatMap((keys, layer) => keys.map((key, index) => ({ key, layer, index }))).find(({ key }) => describeKeycode(key).tap === "Reset");
   return location ? `Press your Reset key (layer ${location.layer}, key #${location.index})` : "Press the reset button on the keyboard with a paperclip";
-}
-
-async function helperRunning() {
-  try {
-    const response = await fetch(`${helperUrl}/health`, { signal: AbortSignal.timeout(2500) });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
-
-async function compile(files, revision) {
-  const started = Date.now();
-  const timer = setInterval(() => {
-    run.compileSeconds = Math.round((Date.now() - started) / 1000);
-    run.onChange();
-  }, 1000);
-  try {
-    const response = await fetch(`${helperUrl}/build`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ revision, files }) });
-    if (response.ok) return new Uint8Array(await response.arrayBuffer());
-    const failure = await response.json().catch(() => ({ error: `HTTP ${response.status}` }));
-    throw Object.assign(new Error(failure.error), { log: failure.log ?? "" });
-  } finally {
-    clearInterval(timer);
-  }
 }
 
 function waitForBootloader() {
@@ -120,26 +94,30 @@ function view(keymap, actions) {
 }
 
 function resetRun() {
-  Object.assign(run, { phase: "running", compile: "waiting", compileSeconds: 0, device: "running", progress: null, error: null, log: "", revision: localStorage.getItem(revisionKey) });
+  Object.assign(run, { phase: "running", compile: "waiting", compileSeconds: 0, device: "running", progress: null, error: null, log: "", revision: rememberedRevision() });
 }
 
-async function flashFlow(getFiles, devicePromise) {
-  const filesPromise = getFiles();
+async function flashFlow(builder, devicePromise) {
   const startCompile = (revision) => {
     run.revision = revision;
     run.compile = "running";
+    const started = Date.now();
+    const timer = setInterval(() => {
+      run.compileSeconds = Math.round((Date.now() - started) / 1000);
+      run.onChange();
+    }, 1000);
     run.onChange();
-    return filesPromise.then((files) => compile(files, revision)).then((binary) => {
+    return builder.binaryFor(revision).then((binary) => {
       run.compile = "done";
       run.onChange();
       return binary;
-    });
+    }).finally(() => clearInterval(timer));
   };
   let binaryPromise = run.revision ? startCompile(run.revision) : null;
   binaryPromise?.catch(() => undefined);
   const device = await devicePromise;
   const revision = bootloaderFor(device).revision;
-  localStorage.setItem(revisionKey, revision);
+  rememberRevision(revision);
   run.device = "done";
   run.onChange();
   if (revision !== run.revision || !binaryPromise) binaryPromise = startCompile(revision);
@@ -160,14 +138,14 @@ function failRun(error) {
   run.log = error.log ?? "";
 }
 
-export function createFlashDialog({ dialog, body, getFiles, getKeymap }) {
+export function createFlashDialog({ dialog, body, builder, getKeymap }) {
   const render = () => body.replaceChildren(...view(getKeymap(), { start: () => start(), choose: () => choose() }).filter(Boolean));
   run.onChange = () => dialog.open && render();
   let deviceRequest = Promise.withResolvers();
 
   async function execute() {
     try {
-      await flashFlow(getFiles, deviceRequest.promise);
+      await flashFlow(builder, deviceRequest.promise);
     } catch (error) {
       failRun(error.name === "NotFoundError" ? new Error("No keyboard was picked. Put it into reset mode and try again.") : error);
     }
