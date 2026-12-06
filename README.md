@@ -39,6 +39,8 @@ On first run it downloads the ARM GCC toolchain (to `~/.local/share/arm-gnu-tool
 
 Click **Flash**. The Flash Assistant compiles the current layout, waits for the keyboard to enter reset mode (press your `QK_BOOT` key or the reset button), detects rev A (STM32 bootloader, `0483:df11`) or rev B (ZSA bootloader, `3297:2003`) and writes the firmware over WebUSB (Chromium-based browsers). The first time, the browser asks you to pick the keyboard once; after that it is detected automatically, and the board revision is remembered so compiling starts right away.
 
+The app compiles in the background after every change (the Flash button shows a spinner, then a check), so pressing Flash usually only writes the firmware. After the first full build (~30 s) the helper recompiles just the keymap and relinks, which takes about 1 s and gives byte-identical output; changes to `config.h`, `rules.mk` or `keymap.json` trigger a full build again.
+
 Compiling happens in a small local **build helper** (`tools/build-server.mjs`, `127.0.0.1:7654`) because browsers cannot run the ARM compiler. Install it once; it then starts at login:
 
 ```sh
