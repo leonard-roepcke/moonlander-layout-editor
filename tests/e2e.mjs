@@ -177,6 +177,38 @@ step("external edit on another layer keeps the view, undo keeps external edits",
   assert.equal(layer1, "KC_F15");
 });
 
+step("flash dialog finds folder firmware and flashes it over (mock) USB", async (page) => {
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const folder = await (await root.getDirectoryHandle("layout")).getDirectoryHandle("zsa_source");
+    const firmwareFolder = await folder.getDirectoryHandle("firmware", { create: true });
+    const body = Uint8Array.from({ length: 5000 }, (_, i) => (i * 13) & 0xff);
+    const suffix = new Uint8Array([0xff, 0xff, 0x03, 0x20, 0x97, 0x32, 0x00, 0x01, 0x55, 0x46, 0x44, 16, 0, 0, 0, 0]);
+    const writable = await (await firmwareFolder.getFileHandle("moonlander_revb.bin", { create: true })).createWritable();
+    await writable.write(new Blob([body, suffix]));
+    await writable.close();
+  });
+  await page.click("#open-flash");
+  await page.waitForSelector(".flash-file.chosen");
+  assert.match(await page.locator(".flash-file.chosen").textContent(), /moonlander_revb\.bin.*rev B/);
+  await page.waitForSelector("text=is connected and ready");
+  await page.click(".flash-body button.primary.large");
+  await page.waitForSelector(".flash-ok >> text=Flashed", { timeout: 10000 }).catch(async (error) => {
+    const text = await page.locator(".flash-body").textContent();
+    await page.evaluate(() => document.getElementById("flash").close());
+    throw new Error(`${error.message.split("\n")[0]} | dialog: ${text}`);
+  });
+  const verified = await page.evaluate(() => {
+    const flash = window.mockUsbFlash;
+    return Array.from({ length: 5000 }, (_, i) => flash.get(0x08002000 + i) === ((i * 13) & 0xff)).every(Boolean) && window.mockUsbLeft === true;
+  });
+  assert.equal(verified, true);
+  await page.screenshot({ path: `${outputDir}/flash.png` });
+  await page.click("#flash [data-close]");
+  assert.equal(await page.locator("#flash[open]").count(), 0);
+  await page.evaluate(() => document.activeElement?.blur());
+});
+
 step("broken file on disk shows error and keeps layout", async (page) => {
   await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
@@ -270,17 +302,30 @@ async function main() {
   const server = await startServer();
   const browser = await chromium.launch({ executablePath: browserPath });
   const page = await browser.newPage({ viewport: { width: 1500, height: 900 }, acceptDownloads: true });
+  await page.addInitScript({ path: `${root}tests/usb-mock.js` });
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   page.on("console", (message) => message.type() === "error" && pageErrors.push(message.text()));
   await page.goto(`http://127.0.0.1:${port}/`);
+  if (process.env.E2E_DEBUG) {
+    page.on("console", (message) => console.log("     console:", message.text().slice(0, 600)));
+    await page.evaluate(() => {
+      const original = HTMLDialogElement.prototype.showModal;
+      HTMLDialogElement.prototype.showModal = function showModalTraced() {
+        console.log(`showModal ${this.id} ${new Error().stack}`);
+        return original.call(this);
+      };
+    });
+  }
   let failed = 0;
-  for (const { name, action } of steps) {
+  for (const { name, action } of steps.slice(0, Number(process.env.E2E_STEPS ?? steps.length))) {
     try {
       await action(page);
       console.log(`ok   ${name}`);
+      if (process.env.E2E_DEBUG) console.log("     open dialogs:", await page.evaluate(() => [...document.querySelectorAll("dialog[open]")].map((dialog) => dialog.id).join(",") + " focus=" + document.activeElement?.outerHTML.slice(0, 120)));
     } catch (error) {
       failed += 1;
+      await page.screenshot({ path: `${outputDir}/failed-${failed}.png` }).catch(() => undefined);
       console.log(`FAIL ${name}\n     ${error.message.split("\n").join("\n     ")}`);
     }
   }

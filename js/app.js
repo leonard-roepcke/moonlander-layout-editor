@@ -1,4 +1,5 @@
 import { focusKey, layerColor, renderBoard } from "./board.js";
+import { createFlashDialog } from "./flash-dialog.js";
 import { focusEditor, renderEditor } from "./editor-panel.js";
 import { MAX_LAYERS, parseKeymap, serializeKeymap, withKey, withNewLayer, withoutLastLayer, withSwappedKeys } from "./keymap.js";
 import { connectFolder, folderSyncSupported, hasPermission, rememberFolder, rememberedFolder, requestPermission } from "./sync.js";
@@ -351,6 +352,7 @@ function paletteActions() {
     removeLastLayer,
     toggleTheme: () => toast(`${toggleTheme() === "light" ? "Light" : "Dark"} theme`, "info"),
     showHelp,
+    showFlash,
     switchLayer,
     selectKey: jumpToKey,
     assign: setSelectedKey,
@@ -360,6 +362,13 @@ function paletteActions() {
 function showPalette() {
   if (byId("palette").open) return;
   openPalette(byId("palette"), buildCommands(state, paletteActions()));
+}
+
+let flashDialog = null;
+
+function showFlash() {
+  flashDialog ??= createFlashDialog({ dialog: byId("flash"), body: byId("flash-body"), getConnection: () => state.connection, getKeymap: () => state.keymap });
+  flashDialog.open();
 }
 
 function showHelp() {
@@ -438,6 +447,7 @@ function bindControls() {
   byId("download-c").addEventListener("click", downloadKeymap);
   byId("download-zip").addEventListener("click", downloadZip);
   byId("open-palette").addEventListener("click", showPalette);
+  byId("open-flash").addEventListener("click", showFlash);
   byId("theme-toggle").addEventListener("click", toggleTheme);
   document.querySelectorAll("[data-open-help]").forEach((button) => button.addEventListener("click", showHelp));
   document.querySelectorAll("dialog [data-close]").forEach((button) => button.addEventListener("click", () => button.closest("dialog").close()));

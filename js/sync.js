@@ -51,6 +51,15 @@ export async function requestPermission(handle) {
   return (await handle.requestPermission({ mode: "readwrite" })) === "granted";
 }
 
+async function collectFirmware(directory, path = [], depth = 0) {
+  const found = [];
+  for await (const entry of directory.values()) {
+    if (entry.kind === "file" && entry.name.endsWith(".bin")) found.push({ path: [...path, entry.name].join("/"), file: await entry.getFile() });
+    if (entry.kind === "directory" && !entry.name.startsWith(".") && depth < 3) found.push(...(await collectFirmware(entry, [...path, entry.name], depth + 1)));
+  }
+  return found;
+}
+
 export async function connectFolder(directory, onExternalChange) {
   const found = await findKeymapFile(directory);
   if (!found) throw new Error(`No keymap.c found in “${directory.name}” (searched 3 levels deep)`);
@@ -120,6 +129,8 @@ export async function connectFolder(directory, onExternalChange) {
     initialText,
     write,
     siblingFiles,
+    firmwareFiles: () => collectFirmware(directory),
+    keymapModified: async () => (await found.handle.getFile()).lastModified,
     stop: () => {
       stopped = true;
     },

@@ -1101,3 +1101,29 @@ dialog[open]::backdrop { animation: fade-in 0.2s ease; }
 .editor,
 .board-area,
 .layers { contain: layout style; }
+
+.flash-trigger { color: var(--text); }
+.flash-dialog { width: min(640px, calc(100vw - 24px)); max-height: min(760px, calc(100vh - 48px)); }
+.flash-body { display: grid; gap: 14px; padding: 18px 22px 22px; overflow-y: auto; }
+.flash-step { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--surface); }
+.flash-step.done { border-color: color-mix(in srgb, var(--good, #9ece6a) 45%, var(--line)); }
+.flash-step-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.flash-step-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.flash-step-number { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--surface-2, var(--line)); font-size: 12px; font-weight: 700; }
+.flash-step.done .flash-step-number { background: var(--good, #9ece6a); color: #0e1016; }
+.flash-files { display: grid; gap: 6px; margin-bottom: 10px; }
+.flash-file { display: grid; grid-template-columns: auto 1fr auto auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.flash-file.chosen { border-color: var(--accent); }
+.flash-file-name { font-family: ui-monospace, monospace; font-size: 12.5px; overflow-wrap: anywhere; }
+.flash-file-time { color: var(--muted); font-size: 12px; }
+.flash-warning { grid-column: 2 / -1; color: var(--warning, #ffc777); font-size: 12px; }
+.flash-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface-2, var(--line)); }
+.flash-badge.reva { color: #7aa2f7; }
+.flash-badge.revb { color: #c099ff; }
+.flash-badge.unknown { color: var(--bad, #f7768e); }
+.flash-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.flash-hint { margin: 0 0 10px; color: var(--text-2, var(--muted)); font-size: 13.5px; line-height: 1.55; }
+.flash-ok { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; color: var(--good, #9ece6a); font-weight: 600; }
+.flash-error { margin: 10px 0 0; color: var(--bad, #f7768e); font-size: 13.5px; }
+.flash-progress { height: 8px; border-radius: 999px; background: var(--surface-2, var(--line)); overflow: hidden; }
+.flash-progress-fill { display: block; height: 100%; background: var(--accent); transition: width 0.15s linear; }

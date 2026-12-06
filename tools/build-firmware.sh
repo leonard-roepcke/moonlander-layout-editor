@@ -11,7 +11,7 @@ readonly toolchain_url="https://developer.arm.com/-/media/Files/downloads/gnu/13
 usage() {
   echo "Usage: $(basename "$0") <keymap-folder> [reva|revb|both] [output-folder]" >&2
   echo "  keymap-folder: folder with keymap.c (and config.h, rules.mk, keymap.json)" >&2
-  echo "  default revision: both; default output: <keymap-folder>/../firmware" >&2
+  echo "  default revision: both; default output: <keymap-folder>/firmware (the app's Flash dialog finds it there)" >&2
   exit 1
 }
 
@@ -80,7 +80,7 @@ main() {
   local source_folder revision output_folder keymap_name
   source_folder="$(cd "$1" && pwd)"
   revision="${2:-both}"
-  output_folder="${3:-$(dirname "$source_folder")/firmware}"
+  output_folder="${3:-$source_folder/firmware}"
   case "$revision" in reva | revb | both) ;; *) usage ;; esac
   ensure_toolchain
   ensure_qmk_cli

@@ -28,6 +28,7 @@ function viewCommands(actions) {
   return [
     { group: "View", title: "Toggle light / dark theme", icon: "contrast", keywords: "appearance mode colors", run: actions.toggleTheme, featured: true },
     { group: "Help", title: "Keyboard shortcuts & about", icon: "help", keywords: "help keys ?", shortcut: ["?"], run: actions.showHelp, featured: true },
+    { group: "Keyboard", title: "Flash keyboard", icon: "zap", keywords: "firmware usb bin keymapp", run: actions.showFlash },
   ];
 }
 

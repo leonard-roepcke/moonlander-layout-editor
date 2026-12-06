@@ -29,11 +29,15 @@ node tools/keymap.mjs path/to/keymap.c swap 0 15 16     # swap two keys
 `tools/build-firmware.sh` compiles the folder into flashable `.bin` files, locally and without root:
 
 ```sh
-tools/build-firmware.sh path/to/layout_source            # both board revisions -> path/to/firmware/
+tools/build-firmware.sh path/to/layout_source            # both board revisions -> path/to/layout_source/firmware/
 tools/build-firmware.sh path/to/layout_source revb       # only rev B
 ```
 
-On first run it downloads the ARM GCC toolchain (to `~/.local/share/arm-gnu-toolchain`), installs the `qmk` command with `uv` if missing, and clones ZSA's QMK fork (`firmware25`, to `~/.cache/moonlander-layout-editor`). `tools/bin/dfu-suffix` is a small stand-in for `dfu-util`'s tool, so the `.bin` gets the same DFU trailer as Oryx builds. Flash the `.bin` for your board revision with Keymapp ("Flash" → choose file).
+On first run it downloads the ARM GCC toolchain (to `~/.local/share/arm-gnu-toolchain`), installs the `qmk` command with `uv` if missing, and clones ZSA's QMK fork (`firmware25`, to `~/.cache/moonlander-layout-editor`). `tools/bin/dfu-suffix` is a small stand-in for `dfu-util`'s tool, so the `.bin` gets the same DFU trailer as Oryx builds. ## Flashing
+
+Click **Flash** in the app (Chromium-based browsers, WebUSB). It lists the `.bin` files in the open folder (newest first, warns if older than your last edit), detects whether the connected Moonlander is rev A (STM32 bootloader, `0483:df11`) or rev B (ZSA bootloader, `3297:2003`), picks the matching firmware and writes it over DFU. Put the keyboard into reset mode first (reset button or a `QK_BOOT` key). On Linux the device needs udev access; Keymapp/Oryx's `50-zsa.rules` covers it. Keymapp keeps working as an alternative.
+
+The DFU sequence follows the one in ZSA's open-source flasher Zapp; the code here is an independent implementation.
 
 ## Development
 
