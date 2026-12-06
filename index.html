@@ -54,7 +54,7 @@
     </div>
     <div class="actions" role="toolbar" aria-label="Main actions">
       <div class="group">
-        <button id="open-folder" class="primary" data-tip="Pick the folder that contains keymap.c.&#10;Edits are written straight to disk; changes made on disk show up here live.">
+        <button id="open-folder" data-tip="Pick the folder that contains keymap.c.&#10;Edits are written straight to disk; changes made on disk show up here live.">
           <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span class="label">Open folder</span><span class="pill">Live</span>
         </button>
         <button id="open-file" data-tip="Open an exported source .zip or a keymap.c">
@@ -70,7 +70,7 @@
         <button id="download-c" data-tip="Download the edited keymap.c" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span class="label">keymap.c</span></button>
         <button id="download-zip" data-tip="Download the whole source folder as a zip, ready to compile" disabled><svg class="icon" aria-hidden="true"><use href="#i-archive"/></svg><span class="label">Source zip</span></button>
       </div>
-      <button id="open-flash" class="flash-trigger" data-tip="Flash a built .bin onto the keyboard over USB (Chromium)">
+      <button id="open-flash" class="primary flash-trigger" data-tip="Compile your layout and flash it onto the keyboard in one go">
         <svg class="icon" aria-hidden="true"><use href="#i-zap"/></svg><span class="label">Flash</span>
       </button>
       <button id="open-palette" class="search-trigger" aria-label="Search keys and actions" aria-keyshortcuts="Control+K">
@@ -139,7 +139,7 @@
         <span class="step-icon"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></span>
         <span class="step-number">Step 3</span>
         <h3>Edit and flash</h3>
-        <p>Click keys to remap them, drag to swap, add layers. Compile the folder with <code>tools/build-firmware.sh</code>, then use <strong>Flash</strong> to put it on the keyboard over USB.</p>
+        <p>Click keys to remap them, drag to swap, add layers. Then press <strong>Flash</strong>: it compiles your layout and puts it on the keyboard over USB.</p>
       </li>
     </ol>
   </section>
@@ -161,7 +161,7 @@
 
   <dialog id="flash" class="flash-dialog" aria-labelledby="flash-title">
     <header class="dialog-head">
-      <h2 id="flash-title">Flash keyboard</h2>
+      <h2 id="flash-title">Flash Assistant</h2>
       <button class="icon-button" data-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
     </header>
     <div id="flash-body" class="flash-body"></div>

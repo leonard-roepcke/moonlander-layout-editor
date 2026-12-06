@@ -177,35 +177,34 @@ step("external edit on another layer keeps the view, undo keeps external edits",
   assert.equal(layer1, "KC_F15");
 });
 
-step("flash dialog finds folder firmware and flashes it over (mock) USB", async (page) => {
-  await page.evaluate(async () => {
-    const root = await navigator.storage.getDirectory();
-    const folder = await (await root.getDirectoryHandle("layout")).getDirectoryHandle("zsa_source");
-    const firmwareFolder = await folder.getDirectoryHandle("firmware", { create: true });
-    const body = Uint8Array.from({ length: 5000 }, (_, i) => (i * 13) & 0xff);
-    const suffix = new Uint8Array([0xff, 0xff, 0x03, 0x20, 0x97, 0x32, 0x00, 0x01, 0x55, 0x46, 0x44, 16, 0, 0, 0, 0]);
-    const writable = await (await firmwareFolder.getFileHandle("moonlander_revb.bin", { create: true })).createWritable();
-    await writable.write(new Blob([body, suffix]));
-    await writable.close();
-  });
+step("one-click flash: compiles via helper, detects the board and flashes", async (page) => {
   await page.click("#open-flash");
-  await page.waitForSelector(".flash-file.chosen");
-  assert.match(await page.locator(".flash-file.chosen").textContent(), /moonlander_revb\.bin.*rev B/);
-  await page.waitForSelector("text=is connected and ready");
-  await page.click(".flash-body button.primary.large");
-  await page.waitForSelector(".flash-ok >> text=Flashed", { timeout: 10000 }).catch(async (error) => {
-    const text = await page.locator(".flash-body").textContent();
-    await page.evaluate(() => document.getElementById("flash").close());
-    throw new Error(`${error.message.split("\n")[0]} | dialog: ${text}`);
-  });
-  const verified = await page.evaluate(() => {
-    const flash = window.mockUsbFlash;
-    return Array.from({ length: 5000 }, (_, i) => flash.get(0x08002000 + i) === ((i * 13) & 0xff)).every(Boolean) && window.mockUsbLeft === true;
-  });
-  assert.equal(verified, true);
+  await page.waitForSelector(".assist-step.done >> text=Firmware ready", { timeout: 10000 });
+  await page.waitForSelector("text=Done. Your new layout is on the keyboard.", { timeout: 15000 });
+  const result = await page.evaluate(() => ({
+    build: window.mockBuilds.at(-1),
+    flashed: Array.from({ length: 5000 }, (_, i) => window.mockUsbFlash.get(0x08002000 + i) === ((i * 13) & 0xff)).every(Boolean),
+    revision: localStorage.getItem("moonlanderRevision"),
+  }));
+  assert.equal(result.build.revision, "revb");
+  assert.match(result.build.files["keymap.c"], /LAYOUT_moonlander/);
+  assert.equal(result.flashed, true);
+  assert.equal(result.revision, "revb");
   await page.screenshot({ path: `${outputDir}/flash.png` });
+  await page.click(".flash-body button.primary.large");
+  await page.waitForSelector("text=Done. Your new layout is on the keyboard.", { timeout: 15000 });
+  assert.equal(await page.evaluate(() => window.mockBuilds.length), 2);
   await page.click("#flash [data-close]");
-  assert.equal(await page.locator("#flash[open]").count(), 0);
+  await page.evaluate(() => document.activeElement?.blur());
+});
+
+step("flash assistant explains a missing build helper", async (page) => {
+  await page.evaluate(() => (window.mockHelperDown = true));
+  await page.click("#open-flash");
+  await page.waitForSelector(".assist-command code");
+  assert.match(await page.locator(".assist-command code").textContent(), /install-helper\.sh/);
+  await page.evaluate(() => (window.mockHelperDown = false));
+  await page.click("#flash [data-close]");
   await page.evaluate(() => document.activeElement?.blur());
 });
 

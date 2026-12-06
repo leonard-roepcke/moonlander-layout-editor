@@ -34,7 +34,23 @@
       getDevices: async () => [device],
       requestDevice: async () => device,
       addEventListener: (type, listener) => listeners.addEventListener(type, listener),
+      removeEventListener: (type, listener) => listeners.removeEventListener(type, listener),
     },
   });
   window.mockUsbFlash = flash;
+  window.mockBuilds = [];
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async (input, options = {}) => {
+    const url = String(input);
+    if (!url.startsWith("http://127.0.0.1:7654") || window.mockUseRealHelper) return realFetch(input, options);
+    if (window.mockHelperDown) throw new TypeError("Failed to fetch");
+    if (url.endsWith("/health")) return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    const request = JSON.parse(options.body);
+    window.mockBuilds.push(request);
+    if (request.files["keymap.c"].includes("BROKEN")) return new Response(JSON.stringify({ error: "The layout did not compile.", log: "keymap.c:12: error: BROKEN undeclared" }), { status: 422 });
+    const body = Uint8Array.from({ length: 5000 }, (_, i) => (i * 13) & 0xff);
+    const suffix = request.revision === "revb" ? [0xff, 0xff, 0x03, 0x20, 0x97, 0x32, 0x00, 0x01, 0x55, 0x46, 0x44, 16, 0, 0, 0, 0] : [0xff, 0xff, 0x11, 0xdf, 0x83, 0x04, 0x00, 0x01, 0x55, 0x46, 0x44, 16, 0, 0, 0, 0];
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return new Response(new Blob([body, new Uint8Array(suffix)]), { status: 200 });
+  };
 })();

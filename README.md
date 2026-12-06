@@ -33,9 +33,17 @@ tools/build-firmware.sh path/to/layout_source            # both board revisions 
 tools/build-firmware.sh path/to/layout_source revb       # only rev B
 ```
 
-On first run it downloads the ARM GCC toolchain (to `~/.local/share/arm-gnu-toolchain`), installs the `qmk` command with `uv` if missing, and clones ZSA's QMK fork (`firmware25`, to `~/.cache/moonlander-layout-editor`). `tools/bin/dfu-suffix` is a small stand-in for `dfu-util`'s tool, so the `.bin` gets the same DFU trailer as Oryx builds. ## Flashing
+On first run it downloads the ARM GCC toolchain (to `~/.local/share/arm-gnu-toolchain`), installs the `qmk` command with `uv` if missing, and clones ZSA's QMK fork (`firmware25`, to `~/.cache/moonlander-layout-editor`). `tools/bin/dfu-suffix` is a small stand-in for `dfu-util`'s tool, so the `.bin` gets the same DFU trailer as Oryx builds. ## Flashing (one click)
 
-Click **Flash** in the app (Chromium-based browsers, WebUSB). It lists the `.bin` files in the open folder (newest first, warns if older than your last edit), detects whether the connected Moonlander is rev A (STM32 bootloader, `0483:df11`) or rev B (ZSA bootloader, `3297:2003`), picks the matching firmware and writes it over DFU. Put the keyboard into reset mode first (reset button or a `QK_BOOT` key). On Linux the device needs udev access; Keymapp/Oryx's `50-zsa.rules` covers it. Keymapp keeps working as an alternative.
+Click **Flash**. The Flash Assistant compiles the current layout, waits for the keyboard to enter reset mode (press your `QK_BOOT` key or the reset button), detects rev A (STM32 bootloader, `0483:df11`) or rev B (ZSA bootloader, `3297:2003`) and writes the firmware over WebUSB (Chromium-based browsers). The first time, the browser asks you to pick the keyboard once; after that it is detected automatically, and the board revision is remembered so compiling starts right away.
+
+Compiling happens in a small local **build helper** (`tools/build-server.mjs`, `127.0.0.1:7654`) because browsers cannot run the ARM compiler. Install it once; it then starts at login:
+
+```sh
+tools/install-helper.sh
+```
+
+The helper only answers this site and `localhost`, only accepts `keymap.c`, `config.h`, `keymap.json` (`zsa/*` modules) and plain `NAME = value` lines in `rules.mk`, and compiles with `tools/build-firmware.sh`. Chrome may ask once to let the site reach apps on this device: allow it.
 
 The DFU sequence follows the one in ZSA's open-source flasher Zapp; the code here is an independent implementation.
 

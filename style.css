@@ -1127,3 +1127,19 @@ dialog[open]::backdrop { animation: fade-in 0.2s ease; }
 .flash-error { margin: 10px 0 0; color: var(--bad, #f7768e); font-size: 13.5px; }
 .flash-progress { height: 8px; border-radius: 999px; background: var(--surface-2, var(--line)); overflow: hidden; }
 .flash-progress-fill { display: block; height: 100%; background: var(--accent); transition: width 0.15s linear; }
+
+.assist-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.assist-step { display: grid; grid-template-columns: 28px 1fr; gap: 12px; align-items: start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.assist-step strong { font-size: 15px; }
+.assist-step p { margin: 3px 0 0; color: var(--text-2, var(--muted)); font-size: 13.5px; }
+.assist-mark { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); font-weight: 700; font-size: 13px; }
+.assist-step.running .assist-mark { border-color: var(--accent); border-top-color: transparent; animation: assist-spin 0.9s linear infinite; }
+.assist-step.done .assist-mark { background: var(--good, #9ece6a); border-color: var(--good, #9ece6a); color: #0e1016; }
+.assist-step.error .assist-mark { background: var(--bad, #f7768e); border-color: var(--bad, #f7768e); color: #0e1016; }
+.assist-step.running { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+@keyframes assist-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .assist-step.running .assist-mark { animation: none; border-top-color: var(--accent); } }
+.assist-log { max-height: 220px; overflow: auto; font-size: 11.5px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px; white-space: pre-wrap; }
+.assist-help p { margin: 0 0 12px; line-height: 1.55; }
+.assist-command { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+.assist-command code { flex: 1; padding: 8px 10px; overflow-wrap: anywhere; }

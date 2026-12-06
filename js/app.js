@@ -366,8 +366,16 @@ function showPalette() {
 
 let flashDialog = null;
 
+async function buildFiles() {
+  if (!state.keymap) throw new Error("Open your layout first.");
+  const textDecoder = new TextDecoder();
+  const files = await sourceFiles();
+  const named = [...files].map(([path, content]) => [path.split("/").at(-1), typeof content === "string" ? content : textDecoder.decode(content)]);
+  return Object.fromEntries(named.filter(([name]) => ["keymap.c", "config.h", "rules.mk", "keymap.json"].includes(name)));
+}
+
 function showFlash() {
-  flashDialog ??= createFlashDialog({ dialog: byId("flash"), body: byId("flash-body"), getConnection: () => state.connection, getKeymap: () => state.keymap });
+  flashDialog ??= createFlashDialog({ dialog: byId("flash"), body: byId("flash-body"), getFiles: buildFiles, getKeymap: () => state.keymap });
   flashDialog.open();
 }
 
