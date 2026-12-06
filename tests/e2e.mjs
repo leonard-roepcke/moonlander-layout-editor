@@ -189,6 +189,82 @@ step("broken file on disk shows error and keeps layout", async (page) => {
   assert.equal(await keyText(page, 16), "K");
 });
 
+async function editorState(page) {
+  return page.evaluate(() => ({ layer: window.layoutEditor.state.layer, selected: window.layoutEditor.state.selected, keys: window.layoutEditor.state.keymap.layers }));
+}
+
+async function runPalette(page, query) {
+  await page.keyboard.press("Control+k");
+  await page.waitForSelector("#palette[open]");
+  await page.keyboard.type(query);
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#palette[open]").count(), 0, "palette closes after running a command");
+}
+
+step("command palette runs actions, jumps to keys and assigns keycodes", async (page) => {
+  await runPalette(page, "load demo");
+  await page.waitForFunction(() => window.layoutEditor.state.origin?.kind === "demo");
+  assert.equal(await keyText(page, 15), "Q");
+  await runPalette(page, "go to layer 1");
+  assert.equal((await editorState(page)).layer, 1);
+  await runPalette(page, "F5");
+  const jumped = await editorState(page);
+  assert.deepEqual([jumped.layer, jumped.selected], [1, 5]);
+  await runPalette(page, "assign enter");
+  assert.equal((await editorState(page)).keys[1][5], "KC_ENTER");
+  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#palette[open]").count(), 0, "Escape closes the palette");
+});
+
+step("arrow keys move the selection, Enter edits, Delete clears", async (page) => {
+  await page.keyboard.press("0");
+  await page.click('.key[data-index="15"]');
+  await page.keyboard.press("ArrowRight");
+  assert.equal((await editorState(page)).selected, 16);
+  await page.keyboard.press("ArrowDown");
+  assert.equal((await editorState(page)).selected, 30);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.index), "30");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.evaluate(() => document.activeElement.matches('.editor input[type="search"]')), true);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.index), "30");
+  await page.keyboard.press("Delete");
+  assert.equal((await editorState(page)).keys[0][30], "KC_TRANSPARENT");
+  await page.keyboard.press("Escape");
+  assert.equal((await editorState(page)).selected, null);
+});
+
+step("press-a-key assigns physical keys and shortcuts", async (page) => {
+  await page.click('.key[data-index="17"]');
+  await page.click(".editor .capture");
+  await page.keyboard.press("g");
+  assert.equal((await editorState(page)).keys[0][17], "KC_G");
+  await page.click(".editor .capture");
+  await page.keyboard.press("Control+c");
+  assert.equal((await editorState(page)).keys[0][17], "LCTL(KC_C)");
+});
+
+step("help dialog opens with ? and closes with Escape", async (page) => {
+  await page.click('.key[data-index="17"]');
+  await page.keyboard.press("?");
+  await page.waitForSelector("#help[open]");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#help[open]").count(), 0);
+});
+
+step("theme toggle switches theme and remembers it", async (page) => {
+  const before = await page.evaluate(() => document.documentElement.dataset.theme);
+  await page.click("#theme-toggle");
+  const after = await page.evaluate(() => document.documentElement.dataset.theme);
+  assert.notEqual(after, before);
+  assert.equal(await page.evaluate(() => localStorage.getItem("theme")), after);
+  await page.reload();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), after);
+  await page.click("#theme-toggle");
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), before);
+});
+
 async function main() {
   mkdirSync(outputDir, { recursive: true });
   const server = await startServer();
