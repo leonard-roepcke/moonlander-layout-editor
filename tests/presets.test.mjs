@@ -26,8 +26,8 @@ test("transparent, blocked and copy presets", () => {
 
 test("QWERTZ swaps Y and Z and has umlauts and sharp s", () => {
   assert.equal(qwertzKeys.length, 72);
-  assert.equal(qwertzKeys[22], "DE_Z");
-  assert.equal(qwertzKeys[43], "DE_Y");
+  assert.equal(qwertzKeys[21], "DE_Z");
+  assert.equal(qwertzKeys[44], "DE_Y");
   for (const code of ["DE_SS", "DE_UDIA", "DE_ODIA", "DE_ADIA", "KC_SPACE", "KC_ENTER", "KC_BSPC"]) assert.ok(qwertzKeys.includes(code), code);
   assert.equal(new Set(qwertzKeys.filter((code) => /^(KC_[A-Z]|DE_[YZ])$/.test(code))).size, 26);
 });
@@ -53,4 +53,12 @@ test("a fresh layout has one QWERTZ layer and keeps the template's other code", 
   assert.equal(fresh.layers.length, 1);
   assert.deepEqual(fresh.layers[0], qwertzKeys);
   assert.match(fresh.source, /process_record_user/);
+});
+
+test("QWERTZ letters sit one column inward and spare thumb keys stay empty", () => {
+  assert.deepEqual(qwertzKeys.slice(16, 21), ["KC_Q", "KC_W", "KC_E", "KC_R", "KC_T"]);
+  assert.deepEqual(qwertzKeys.slice(21, 28), ["DE_Z", "KC_U", "KC_I", "KC_O", "KC_P", "DE_UDIA", "DE_PLUS"]);
+  assert.equal(qwertzKeys[14], "KC_TRANSPARENT");
+  assert.equal(qwertzKeys[66], "KC_SPACE");
+  assert.deepEqual(qwertzKeys.slice(67, 69), ["KC_TRANSPARENT", "KC_TRANSPARENT"]);
 });

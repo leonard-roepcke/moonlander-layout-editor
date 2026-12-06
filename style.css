@@ -261,7 +261,7 @@ select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-s
   top: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(180px, 440px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
   height: var(--topbar-height);
@@ -316,23 +316,7 @@ select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-s
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 
-.search-trigger {
-  width: 100%;
-  height: 34px;
-  justify-content: flex-start;
-  gap: 8px;
-  padding: 0 5px 0 11px;
-  font-weight: 450;
-  color: var(--muted);
-  background: var(--surface);
-  border-color: var(--line);
-  box-shadow: var(--shadow-sm);
-}
 
-.search-trigger .icon { width: 16px; height: 16px; }
-.search-trigger .label { overflow: hidden; text-overflow: ellipsis; }
-.search-trigger .kbd-group { margin-left: auto; }
-.search-trigger kbd { height: 20px; background: var(--surface-2); }
 
 .actions { justify-self: end; display: flex; align-items: center; gap: 6px; }
 .history { display: flex; gap: 2px; padding-right: 8px; margin-right: 2px; border-right: 1px solid var(--line); }
@@ -340,7 +324,7 @@ select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-s
 .settings-trigger { background: transparent; border-color: transparent; color: var(--text-2); }
 .settings-trigger .icon { transition: transform 0.4s var(--ease); }
 .topbar:has(#settings-menu:popover-open) .settings-trigger { background: var(--hover); color: var(--text); }
-.topbar:has(#settings-menu:popover-open) .settings-trigger .icon { transform: rotate(60deg); }
+.topbar:has(#settings-menu:popover-open) .settings-trigger .icon { transform: rotate(90deg); }
 
 .pill {
   font-size: 9.5px;
@@ -1208,8 +1192,7 @@ body:has(#workspace:not([hidden])) .footer { display: none; }
 }
 
 @media (max-width: 900px) {
-  .topbar { padding: 0 14px; gap: var(--space-2); grid-template-columns: auto minmax(0, 1fr) auto; }
-  .search-trigger .label { font-size: 13px; }
+  .topbar { padding: 0 14px; gap: var(--space-2); grid-template-columns: minmax(0, 1fr) auto; }
   main { padding: 10px 14px 16px; }
   .docbar { padding: 10px 14px 0; }
   .steps { grid-template-columns: 1fr; }
@@ -1218,9 +1201,6 @@ body:has(#workspace:not([hidden])) .footer { display: none; }
 
 @media (max-width: 640px) {
   .brand h1 { display: none; }
-  .search-trigger { width: 34px; justify-self: end; padding: 0; justify-content: center; }
-  .search-trigger .label,
-  .search-trigger .kbd-group { display: none; }
   .flash-trigger { padding: 0 11px; }
   .history { padding-right: 4px; }
   .board-area { padding: 10px 8px 12px; border-radius: var(--radius-lg); }

@@ -585,7 +585,6 @@ function bindControls() {
   byId("load-demo").addEventListener("click", loadDemo);
   byId("undo").addEventListener("click", () => travel("history", "future"));
   byId("redo").addEventListener("click", () => travel("future", "history"));
-  byId("open-palette").addEventListener("click", showPalette);
   byId("open-flash").addEventListener("click", showFlash);
   document.querySelectorAll("dialog [data-close]").forEach((button) => button.addEventListener("click", () => button.closest("dialog").close()));
   byId("help").addEventListener("click", (event) => event.target === byId("help") && byId("help").close());

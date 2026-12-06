@@ -455,10 +455,10 @@ step("menu is a hamburger; New layout starts a QWERTZ layout, cancel keeps the c
   await page.click('#confirm [data-choice="confirm"]');
   await page.waitForFunction(() => window.layoutEditor.state.keymap.layers.length === 1);
   const fresh = await page.evaluate(() => window.layoutEditor.state.keymap);
-  assert.equal(fresh.layers[0][22], "DE_Z");
-  assert.equal(fresh.layers[0][43], "DE_Y");
+  assert.equal(fresh.layers[0][21], "DE_Z");
+  assert.equal(fresh.layers[0][44], "DE_Y");
   assert.match(fresh.source, /keymap_german\.h/);
-  assert.equal(await keyText(page, 27), "Ü");
+  assert.equal(await keyText(page, 26), "Ü");
   await page.keyboard.press("Control+z");
   assert.equal(await page.locator(".layer-tab").count(), 3, "undo restores the previous layout");
 });
@@ -481,7 +481,7 @@ step("layer presets: blocked, QWERTZ and copy of the current layer", async (page
   assert.equal(await page.evaluate(() => window.layoutEditor.state.keymap.layers[3].every((code) => code === "KC_NO")), true);
   await addPresetLayer(page, "qwertz");
   const german = await page.evaluate(() => window.layoutEditor.state.keymap);
-  assert.equal(german.layers[4][22], "DE_Z");
+  assert.equal(german.layers[4][21], "DE_Z");
   assert.match(german.source, /#include QMK_KEYBOARD_H\n#include "keymap_german\.h"/);
   await page.keyboard.press("1");
   await addPresetLayer(page, "copy");
