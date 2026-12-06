@@ -5,7 +5,7 @@ import { connectFolder, folderSyncSupported, hasPermission, rememberFolder, reme
 import { readZip, writeZip } from "./zip.js";
 
 const byId = (id) => document.getElementById(id);
-const state = { keymap: null, layer: 0, selected: null, history: [], future: [], connection: null, origin: null, flashKeys: new Set() };
+const state = { keymap: null, layer: 0, selected: null, history: [], future: [], connection: null, origin: null, flashKeys: new Set(), changedLayers: new Set() };
 const historyLimit = 200;
 
 function setStatus(html, isError = false) {
@@ -46,20 +46,35 @@ function render() {
 }
 
 function layerButton(index) {
-  const button = Object.assign(document.createElement("button"), { textContent: `Layer ${index}`, className: `layer-tab${index === state.layer ? " active" : ""}` });
+  const classes = ["layer-tab", index === state.layer ? "active" : "", state.changedLayers.has(index) ? "changed" : ""].filter(Boolean);
+  const button = Object.assign(document.createElement("button"), { textContent: `Layer ${index}`, className: classes.join(" "), title: `Shortcut: ${index}` });
   button.style.setProperty("--layer-color", layerColors[index % layerColors.length]);
-  button.addEventListener("click", () => {
-    state.layer = index;
-    render();
-  });
+  button.addEventListener("click", () => switchLayer(index));
   return button;
+}
+
+function switchLayer(index) {
+  state.layer = index;
+  state.changedLayers.delete(index);
+  render();
+}
+
+function layerReferences(keymap, layer) {
+  return keymap.layers.flatMap((keys, onLayer) => keys.map((key, index) => ({ key, onLayer, index }))).filter(({ key }) => new RegExp(`\\(\\s*${layer}\\s*[,)]`).test(key));
+}
+
+function removeLastLayer() {
+  const last = state.keymap.layers.length - 1;
+  const references = layerReferences(state.keymap, last).filter(({ onLayer }) => onLayer !== last);
+  const warning = references.length ? `\n\n${references.length} key(s) still point to it: ${references.map(({ onLayer, index, key }) => `L${onLayer} #${index} ${key}`).join(", ")}` : "";
+  if (confirm(`Delete layer ${last}?${warning}`)) commit(withoutLastLayer(state.keymap), Math.min(state.layer, last - 1));
 }
 
 function renderLayers() {
   const add = Object.assign(document.createElement("button"), { textContent: "+ Layer", disabled: state.keymap.layers.length >= MAX_LAYERS });
   add.addEventListener("click", () => commit(withNewLayer(state.keymap), state.keymap.layers.length));
   const remove = Object.assign(document.createElement("button"), { textContent: "− Last layer", className: "danger", disabled: state.keymap.layers.length <= 1 });
-  remove.addEventListener("click", () => confirm(`Delete layer ${state.keymap.layers.length - 1}?`) && commit(withoutLastLayer(state.keymap), Math.min(state.layer, state.keymap.layers.length - 2)));
+  remove.addEventListener("click", removeLastLayer);
   byId("layers").replaceChildren(...state.keymap.layers.map((_, index) => layerButton(index)), add, remove);
   byId("layers").append(Object.assign(document.createElement("span"), { className: "small", textContent: state.origin ? ` ${state.keymap.layers.length} layers` : "" }));
 }
@@ -69,14 +84,40 @@ function selectKey(index) {
   render();
 }
 
-async function persist() {
+function mergedOnto(diskKeymap, base, edited) {
+  if (base.layers.length !== edited.layers.length || base.layers.length !== diskKeymap.layers.length) return null;
+  return changedKeys(base, edited).reduce((merged, change) => withKey(merged, change.layer, change.index, edited.layers[change.layer][change.index]), diskKeymap);
+}
+
+async function resolveConflict(diskText, base) {
+  let diskKeymap;
+  try {
+    diskKeymap = parseKeymap(diskText);
+  } catch (error) {
+    setStatus(`keymap.c on disk is not readable (${escapeHtml(error.message)}); your edit is kept here and will be saved with the next change`, true);
+    return;
+  }
+  const merged = mergedOnto(diskKeymap, base, state.keymap);
+  if (!merged) {
+    applyExternalChange(diskText);
+    toast("keymap.c changed on disk at the same time as your edit; your edit was dropped, the file version is shown");
+    return;
+  }
+  state.keymap = merged;
+  render();
+  await persist(diskKeymap);
+  toast("keymap.c changed on disk at the same time; both changes were kept");
+}
+
+async function persist(base) {
   const text = serializeKeymap(state.keymap);
   if (!state.connection) {
     localStorage.setItem("lastKeymap", text);
     return;
   }
   try {
-    await state.connection.write(text);
+    const result = await state.connection.write(text);
+    if (result?.conflict !== undefined) return resolveConflict(result.conflict, base);
     setStatus(`${originStatus()} · saved ${new Date().toLocaleTimeString()}`);
   } catch (error) {
     setStatus(`Could not write keymap.c: ${escapeHtml(error.message)}`, true);
@@ -85,16 +126,17 @@ async function persist() {
 
 function commit(keymap, layer = state.layer) {
   if (keymap === state.keymap) return;
-  state.history = [...state.history.slice(-historyLimit), state.keymap];
+  state.history = [...state.history.slice(-historyLimit), { before: state.keymap, after: keymap }];
   state.future = [];
+  const base = state.keymap;
   state.keymap = keymap;
   state.layer = layer;
   render();
-  persist();
+  persist(base);
 }
 
 function setSelectedKey(keycode) {
-  if (state.keymap.layers[state.layer][state.selected] === keycode) return;
+  if (state.keymap.layers[state.layer][state.selected] === keycode) return render();
   commit(withKey(state.keymap, state.layer, state.selected, keycode));
 }
 
@@ -106,12 +148,19 @@ function swapKeys(from, to) {
 
 function travel(from, to) {
   if (!state[from].length) return;
-  state[to] = [...state[to], state.keymap];
-  state.keymap = state[from].at(-1);
+  const entry = state[from].at(-1);
+  const [source, target] = from === "history" ? [entry.after, entry.before] : [entry.before, entry.after];
+  const base = state.keymap;
+  const next = mergedOnto(state.keymap, source, target) ?? target;
+  const changes = changedKeys(base, next);
   state[from] = state[from].slice(0, -1);
-  state.layer = Math.min(state.layer, state.keymap.layers.length - 1);
+  state[to] = [...state[to], entry];
+  state.keymap = next;
+  if (changes.length && !changes.some((change) => change.layer === state.layer)) state.layer = changes[0].layer;
+  state.layer = Math.min(state.layer, next.layers.length - 1);
+  state.flashKeys = new Set(changes.filter((change) => change.layer === state.layer).map((change) => change.index));
   render();
-  persist();
+  persist(base);
 }
 
 function changedKeys(previous, next) {
@@ -127,6 +176,7 @@ function loadKeymap(text, origin) {
   state.future = [];
   state.layer = 0;
   state.selected = null;
+  state.changedLayers = new Set();
   setStatus(originStatus());
   if (!state.connection) localStorage.setItem("lastKeymap", text);
   render();
@@ -141,15 +191,21 @@ function applyExternalChange(text, error) {
     return setStatus(`keymap.c changed on disk but could not be read: ${escapeHtml(parseError.message)} (waiting for a valid version)`, true);
   }
   const changes = changedKeys(state.keymap, next);
-  state.history = [...state.history.slice(-historyLimit), state.keymap];
-  state.future = [];
+  const layerDelta = next.layers.length - state.keymap.layers.length;
   state.keymap = next;
-  if (changes.length && !changes.some((change) => change.layer === state.layer)) state.layer = changes[0].layer;
   state.layer = Math.min(state.layer, next.layers.length - 1);
   state.flashKeys = new Set(changes.filter((change) => change.layer === state.layer).map((change) => change.index));
+  changes.filter((change) => change.layer !== state.layer).forEach((change) => state.changedLayers.add(change.layer));
   setStatus(`${originStatus()} · reloaded from disk ${new Date().toLocaleTimeString()}`);
-  toast(changes.length ? `keymap.c changed on disk: ${changes.length} key${changes.length === 1 ? "" : "s"} updated` : "keymap.c changed on disk");
+  toast(externalSummary(changes, layerDelta));
   render();
+}
+
+function externalSummary(changes, layerDelta) {
+  if (layerDelta) return `keymap.c changed on disk: ${Math.abs(layerDelta)} layer${Math.abs(layerDelta) === 1 ? "" : "s"} ${layerDelta > 0 ? "added" : "removed"}`;
+  if (!changes.length) return "keymap.c changed on disk";
+  const layers = [...new Set(changes.map((change) => change.layer))].map((layer) => `L${layer}`).join(", ");
+  return `keymap.c changed on disk: ${changes.length} key${changes.length === 1 ? "" : "s"} updated (${layers})`;
 }
 
 async function attachFolder(directory) {
@@ -216,7 +272,7 @@ async function downloadZip() {
 
 async function offerReconnect() {
   const folder = await rememberedFolder();
-  if (!folder) return;
+  if (!folder) return false;
   if (await hasPermission(folder)) return attachFolder(folder).catch((error) => setStatus(escapeHtml(error.message), true));
   byId("reconnect-name").textContent = folder.name;
   byId("reconnect").hidden = false;
@@ -232,10 +288,7 @@ function handleShortcut(event) {
   }
   if ((event.ctrlKey || event.metaKey) && key === "y") travel("future", "history");
   if (event.key === "Escape" && state.selected !== null) selectKey(state.selected);
-  if (/^[1-8]$/.test(event.key) && !event.ctrlKey && state.keymap && Number(event.key) <= state.keymap.layers.length) {
-    state.layer = Number(event.key) - 1;
-    render();
-  }
+  if (/^[0-7]$/.test(event.key) && !event.ctrlKey && !event.altKey && state.keymap && Number(event.key) < state.keymap.layers.length) switchLayer(Number(event.key));
 }
 
 function bindControls() {
@@ -265,8 +318,8 @@ function restoreLastSession() {
 
 async function start() {
   bindControls();
-  if (folderSyncSupported) await offerReconnect().catch(() => undefined);
-  restoreLastSession();
+  const folderRemembered = folderSyncSupported && (await offerReconnect().then((result) => result !== false).catch(() => false));
+  if (!folderRemembered) restoreLastSession();
 }
 
 start();

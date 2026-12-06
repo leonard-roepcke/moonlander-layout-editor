@@ -73,6 +73,8 @@ function header(size, fields) {
   return buffer;
 }
 
+const dosDate = (2026 - 1980) * 512 + 1 * 32 + 1;
+
 export function writeZip(files) {
   const parts = [];
   const central = [];
@@ -81,9 +83,9 @@ export function writeZip(files) {
     const data = typeof content === "string" ? textEncoder.encode(content) : content;
     const nameBytes = textEncoder.encode(name);
     const crc = crc32(data);
-    const local = header(30, [[0, 4, 0x04034b50], [4, 2, 20], [14, 4, crc], [18, 4, data.length], [22, 4, data.length], [26, 2, nameBytes.length]]);
+    const local = header(30, [[0, 4, 0x04034b50], [4, 2, 20], [12, 2, dosDate], [14, 4, crc], [18, 4, data.length], [22, 4, data.length], [26, 2, nameBytes.length]]);
     parts.push(local, nameBytes, data);
-    central.push(header(46, [[0, 4, 0x02014b50], [4, 2, 20], [6, 2, 20], [10, 2, 0], [16, 4, crc], [20, 4, data.length], [24, 4, data.length], [28, 2, nameBytes.length], [42, 4, offset]]), nameBytes);
+    central.push(header(46, [[0, 4, 0x02014b50], [4, 2, 20], [6, 2, 20], [10, 2, 0], [14, 2, dosDate], [16, 4, crc], [20, 4, data.length], [24, 4, data.length], [28, 2, nameBytes.length], [42, 4, offset]]), nameBytes);
     offset += 30 + nameBytes.length + data.length;
   }
   const centralSize = central.reduce((sum, part) => sum + part.length, 0);

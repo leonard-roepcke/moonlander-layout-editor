@@ -116,6 +116,20 @@ export function basicLabel(code) {
   return canonical.replace(/^(KC|QK)_/, "");
 }
 
+const extraSearchWords = {
+  KC_BSPC: "backspace", KC_ENTER: "return", KC_ESCAPE: "escape", KC_LEFT_GUI: "super windows command meta",
+  KC_RIGHT_GUI: "super windows command meta", KC_TRANSPARENT: "transparent trans", KC_NO: "none no-op",
+  KC_SPACE: "spacebar", QK_BOOT: "bootloader flash", KC_AUDIO_VOL_UP: "volume", KC_AUDIO_VOL_DOWN: "volume",
+  KC_AUDIO_MUTE: "volume", KC_MEDIA_PLAY_PAUSE: "music", KC_MINUS: "dash hyphen", KC_EQUAL: "equals",
+  KC_GRAVE: "backtick", KC_SCLN: "semicolon", KC_QUOTE: "apostrophe", KC_SLASH: "question",
+};
+
+const aliasesByCode = Object.entries(aliases).reduce((byCode, [alias, code]) => ({ ...byCode, [code]: [...(byCode[code] ?? []), alias] }), {});
+
+export function searchText(code, label) {
+  return [code, label, ...(aliasesByCode[code] ?? []), extraSearchWords[code] ?? ""].join(" ").toLowerCase();
+}
+
 export function isKnownBasic(code) {
   return labelByCode.has(canonicalCode(code));
 }

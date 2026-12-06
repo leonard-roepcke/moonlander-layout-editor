@@ -131,6 +131,52 @@ step("live folder sync: external edits appear, UI edits are written", async (pag
   assert.equal(await page.locator(".toast").count(), 0, "own write must not trigger a reload toast");
 });
 
+step("simultaneous disk and UI edits are both kept", async (page) => {
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const file = await (await (await root.getDirectoryHandle("layout")).getDirectoryHandle("zsa_source")).getFileHandle("keymap.c");
+    const text = (await (await file.getFile()).text()).replace("KC_E,", "KC_F14,");
+    const writable = await file.createWritable();
+    await writable.write(text);
+    await writable.close();
+    document.querySelector('.key[data-index="18"]').click();
+    document.querySelector('.picker button[title="KC_J"]').click();
+  });
+  await page.waitForTimeout(2000);
+  const written = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const file = await (await (await root.getDirectoryHandle("layout")).getDirectoryHandle("zsa_source")).getFileHandle("keymap.c");
+    return (await file.getFile()).text();
+  });
+  assert.match(written, /KC_F14,/, "disk edit lost");
+  assert.match(written, /KC_F14,\s+KC_J,/, "UI edit lost");
+  assert.equal(await keyText(page, 17), "F14");
+  assert.equal(await keyText(page, 18), "J");
+});
+
+step("external edit on another layer keeps the view, undo keeps external edits", async (page) => {
+  await page.click(".layer-tab >> nth=0");
+  await page.click('.key[data-index="19"]');
+  await page.click('.picker button[title="KC_V"]');
+  await page.waitForTimeout(300);
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const file = await (await (await root.getDirectoryHandle("layout")).getDirectoryHandle("zsa_source")).getFileHandle("keymap.c");
+    const text = (await (await file.getFile()).text()).replace("KC_F2,", "KC_F15,");
+    const writable = await file.createWritable();
+    await writable.write(text);
+    await writable.close();
+  });
+  await page.waitForSelector(".layer-tab.changed", { timeout: 4000 });
+  assert.equal(await page.evaluate(() => window.layoutEditor.state.layer), 0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+z");
+  await page.waitForTimeout(400);
+  assert.equal(await keyText(page, 19), "T");
+  const layer1 = await page.evaluate(() => window.layoutEditor.state.keymap.layers[1][2]);
+  assert.equal(layer1, "KC_F15");
+});
+
 step("broken file on disk shows error and keeps layout", async (page) => {
   await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();

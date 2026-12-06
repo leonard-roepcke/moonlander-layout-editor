@@ -64,30 +64,42 @@ export async function connectFolder(directory, onExternalChange) {
     return lastSeen.text;
   }
 
+  async function checkDisk() {
+    const file = await found.handle.getFile();
+    if (file.lastModified === lastSeen.modified && file.size === lastSeen.size) return null;
+    const text = await file.text();
+    const changed = text !== lastSeen.text;
+    lastSeen = { modified: file.lastModified, size: file.size, text };
+    return changed ? text : null;
+  }
+
   async function poll() {
     if (stopped) return;
+    const check = writing.catch(() => undefined).then(checkDisk);
+    writing = check.catch(() => undefined);
     try {
-      await writing;
-      const file = await found.handle.getFile();
-      if (file.lastModified !== lastSeen.modified || file.size !== lastSeen.size) {
-        const text = await file.text();
-        const changed = text !== lastSeen.text;
-        lastSeen = { modified: file.lastModified, size: file.size, text };
-        if (changed) onExternalChange(text);
-      }
+      const text = await check;
+      if (text !== null && !stopped) onExternalChange(text);
     } catch (error) {
-      onExternalChange(null, error);
+      if (!stopped) onExternalChange(null, error);
     }
     setTimeout(poll, pollInterval);
   }
 
   async function write(text) {
     writing = writing.catch(() => undefined).then(async () => {
+      const onDisk = await (await found.handle.getFile()).text();
+      if (onDisk !== lastSeen.text) {
+        const file = await found.handle.getFile();
+        lastSeen = { modified: file.lastModified, size: file.size, text: onDisk };
+        return { conflict: onDisk };
+      }
       const writable = await found.handle.createWritable();
       await writable.write(text);
       await writable.close();
       const file = await found.handle.getFile();
       lastSeen = { modified: file.lastModified, size: file.size, text };
+      return { written: true };
     });
     return writing;
   }

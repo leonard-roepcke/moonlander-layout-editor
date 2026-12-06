@@ -1,5 +1,5 @@
-import { describeKeycode, formatKeycode, layerFunctions, layerVerbs, parseKeycode } from "./keycode.js";
-import { basicLabel, canonicalCode, keyGroups, modifierNames } from "./keycodes.js";
+import { describeKeycode, formatKeycode, isValidKeycodeText, keycodeWarnings, layerFunctions, layerVerbs, parseKeycode } from "./keycode.js";
+import { basicLabel, canonicalCode, keyGroups, modifierNames, searchText as keySearchText } from "./keycodes.js";
 import { fingerOfKey } from "./geometry.js";
 
 const kindLabels = {
@@ -15,6 +15,10 @@ let searchText = "";
 
 function tapOf(node) {
   if (node.kind === "basic") return { ...node, mods: [] };
+  if (node.kind === "raw") {
+    const code = node.text.match(/KC_[A-Z0-9_]+/)?.[0];
+    return { kind: "basic", code: code ?? "KC_NO", mods: [] };
+  }
   if (node.kind === "modtap" || node.kind === "layertap") return node.tap;
   return { kind: "basic", code: "KC_NO", mods: [] };
 }
@@ -22,7 +26,7 @@ function tapOf(node) {
 function convert(node, kind, layerCount) {
   const tap = tapOf(node);
   const layer = Math.min(1, layerCount - 1);
-  if (kind === "basic") return tap;
+  if (kind === "basic") return node.kind === "basic" ? node : tap;
   if (kind === "modtap") return { kind, mods: node.mods?.length ? node.mods : ["LSFT"], tap };
   if (kind === "layertap") return { kind, layer: node.layer ?? layer, tap };
   if (kind === "layer") return { kind, fn: node.fn ?? "MO", layer: node.layer ?? layer };
@@ -53,7 +57,7 @@ function modsField(title, mods, onToggle) {
     box.addEventListener("change", () => onToggle(mod, box.checked));
     return element("label", {}, [box, mod]);
   });
-  return field(title, element("div", { className: "row mods" }, boxes));
+  return field(title, element("div", { className: "row mods" }, boxes), element("div", { className: "small", textContent: "QMK cannot mix left and right modifiers in one key; picking one side clears the other." }));
 }
 
 function layerSelect(current, layerCount, onPick) {
@@ -64,7 +68,8 @@ function layerSelect(current, layerCount, onPick) {
 
 function toggled(mods, mod, on) {
   const without = mods.filter((existing) => existing !== mod);
-  return on ? modifierNames.filter((name) => [...without, mod].includes(name)) : without;
+  const sameSide = without.filter((existing) => existing[0] === mod[0]);
+  return on ? modifierNames.filter((name) => [...sameSide, mod].includes(name)) : without;
 }
 
 function pickerGroups(customKeycodes) {
@@ -79,7 +84,7 @@ function picker(currentCode, customKeycodes, onPick) {
     const query = search.value.trim().toLowerCase();
     searchText = search.value;
     const sections = pickerGroups(customKeycodes).map((group) => {
-      const keys = group.keys.filter(([code, label]) => !query || code.toLowerCase().includes(query) || label.toLowerCase().includes(query));
+      const keys = group.keys.filter(([code, label]) => !query || keySearchText(code, label).includes(query));
       if (!keys.length) return null;
       const buttons = keys.map(([code, label]) => {
         const button = element("button", { textContent: label, title: code, className: canonicalCode(currentCode) === code ? "current" : "" });
@@ -88,7 +93,8 @@ function picker(currentCode, customKeycodes, onPick) {
       });
       return element("section", {}, [element("h3", { textContent: group.name }), element("div", { className: "grid" }, buttons)]);
     });
-    list.replaceChildren(...sections.filter(Boolean));
+    const found = sections.filter(Boolean);
+    list.replaceChildren(...(found.length ? found : [element("p", { className: "small", textContent: "No matching keys. You can still type any QMK keycode into the field above." })]));
   };
   search.addEventListener("input", fill);
   fill();
@@ -103,8 +109,14 @@ function kindField(node, layerCount, emit) {
 
 function rawField(text, onCommit) {
   const input = element("input", { type: "text", value: text, spellcheck: false });
-  input.addEventListener("change", () => input.value.trim() && onCommit(input.value.trim()));
-  return field("QMK keycode (edit directly, Enter to apply)", input);
+  const error = element("div", { className: "small error-text" });
+  input.addEventListener("change", () => {
+    const value = input.value.trim();
+    if (isValidKeycodeText(value)) return onCommit(value);
+    error.textContent = "Not a single keycode: use letters, digits, _, ( ), | and commas inside parentheses only.";
+    input.classList.add("invalid");
+  });
+  return field("QMK keycode (edit directly, Enter to apply)", input, error);
 }
 
 function kindSpecificFields(node, context, emit) {
@@ -145,6 +157,7 @@ export function renderEditor(container, view, onChange) {
     element("h2", { textContent: `Layer ${view.layer} · key #${view.selected} · ${fingerOfKey[view.selected]}` }),
     element("p", { className: "small", textContent: description.hold ? `Tap: ${description.tap} · Hold: ${description.hold}` : description.tap }),
     rawField(code, (text) => onChange(text)),
+    ...keycodeWarnings(node, context.customKeycodes).map((warning) => element("p", { className: "small warning-text", textContent: warning })),
     kindField(node, context.layerCount, emit),
     ...kindSpecificFields(node, context, emit),
     quickButtons((next) => onChange(next)),

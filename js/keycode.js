@@ -1,4 +1,4 @@
-import { basicLabel, canonicalCode, modifierNames, modifierSymbols } from "./keycodes.js";
+import { basicLabel, canonicalCode, isKnownBasic, modifierNames, modifierSymbols } from "./keycodes.js";
 
 const layerFunctions = ["MO", "TG", "TO", "TT", "OSL", "DF"];
 
@@ -75,6 +75,27 @@ function toNode(tree) {
   if (layerFunctions.includes(tree.name)) return { kind: "layer", fn: tree.name, layer: parseLayer(tree.args[0]) };
   if (tree.name === "OSM") return { kind: "osm", mods: parseModMask(tree.args[0]) };
   return toBasic(tree);
+}
+
+export function keycodeWarnings(node, knownCustom) {
+  const known = (code) => isKnownBasic(code) || knownCustom.includes(code) || /^(KC|QK|RGB|MS|KC_KP|LED|TOGGLE|HYPR|MEH)_?[A-Z0-9_]*$/.test(code) && code === code.toUpperCase();
+  const warnings = [];
+  const tap = node.kind === "modtap" || node.kind === "layertap" ? node.tap : node.kind === "basic" ? node : null;
+  if (tap && !known(tap.code)) warnings.push(`“${tap.code}” is not a keycode this editor knows; check the spelling (QMK keycodes are upper case).`);
+  if ((node.kind === "modtap" || node.kind === "layertap") && node.tap.mods.length) warnings.push("QMK ignores modifiers on the tap key of a tap/hold key.");
+  if (node.kind === "raw") warnings.push("Custom code: shown as-is. Make sure it compiles in QMK (e.g. tap dance needs its own code in keymap.c).");
+  return warnings;
+}
+
+export function isValidKeycodeText(text) {
+  if (!/^[A-Za-z0-9_(),|\s]+$/.test(text)) return false;
+  let depth = 0;
+  for (const char of text) {
+    if (char === "(") depth += 1;
+    if (char === ")") depth -= 1;
+    if (depth < 0 || (char === "," && depth === 0)) return false;
+  }
+  return depth === 0 && /^[A-Za-z_]/.test(text.trim());
 }
 
 export function parseKeycode(text) {

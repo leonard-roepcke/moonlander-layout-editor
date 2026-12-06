@@ -12,14 +12,27 @@ function findKeymapsBlock(source) {
   return { start, open, close, end: source.indexOf(";", close) + 1 };
 }
 
-function matchingBrace(source, open) {
+function skipComment(text, position) {
+  if (text.startsWith("//", position)) return text.indexOf("\n", position) < 0 ? text.length : text.indexOf("\n", position);
+  if (text.startsWith("/*", position)) return text.indexOf("*/", position) < 0 ? text.length : text.indexOf("*/", position) + 1;
+  return position;
+}
+
+function matchingClose(text, open, opener, closer) {
   let depth = 0;
-  for (let i = open; i < source.length; i++) {
-    if (source[i] === "{") depth += 1;
-    if (source[i] === "}") depth -= 1;
+  for (let i = open; i < text.length; i++) {
+    i = skipComment(text, i);
+    if (text[i] === opener) depth += 1;
+    if (text[i] === closer) depth -= 1;
     if (depth === 0) return i;
   }
-  throw new Error("keymaps[] array is not closed");
+  return -1;
+}
+
+function matchingBrace(source, open) {
+  const close = matchingClose(source, open, "{", "}");
+  if (close < 0) throw new Error("keymaps[] array is not closed");
+  return close;
 }
 
 function splitTopLevel(text) {
@@ -57,17 +70,13 @@ function parseLayers(body) {
     pattern.lastIndex = argsEnd;
   }
   if (layers.length === 0) throw new Error("No LAYOUT_moonlander(...) layers found");
-  return Array.from(layers, (keys) => keys ?? Array(KEY_COUNT).fill("KC_TRANSPARENT"));
+  return Array.from(layers, (keys) => keys ?? Array(KEY_COUNT).fill("KC_NO"));
 }
 
 function matchingParen(text, open) {
-  let depth = 0;
-  for (let i = open; i < text.length; i++) {
-    if (text[i] === "(") depth += 1;
-    if (text[i] === ")") depth -= 1;
-    if (depth === 0) return i;
-  }
-  throw new Error("LAYOUT_moonlander( is not closed");
+  const close = matchingClose(text, open, "(", ")");
+  if (close < 0) throw new Error("LAYOUT_moonlander( is not closed");
+  return close;
 }
 
 function parseCustomKeycodes(source) {

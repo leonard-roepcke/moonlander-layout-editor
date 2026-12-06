@@ -1,14 +1,13 @@
 import { boardSize, keyPositions } from "./geometry.js";
 import { describeKeycode } from "./keycode.js";
 
+const dragType = "application/x-moonlander-key";
+
 export const layerColors = ["#7aa2f7", "#9ece6a", "#ff966c", "#c099ff", "#4fd6be", "#ffc777", "#f7768e", "#86e1fc"];
 
 function inheritedLabel(keymap, layer, index) {
-  for (let below = layer - 1; below >= 0; below--) {
-    const description = describeKeycode(keymap.layers[below][index]);
-    if (description.kind !== "transparent") return description.tap;
-  }
-  return "";
+  const description = describeKeycode(keymap.layers[0][index]);
+  return description.kind === "transparent" ? "" : description.tap;
 }
 
 function keyContent(keymap, layer, index) {
@@ -24,6 +23,7 @@ function fillKey(element, keymap, layer, index) {
   element.className = `key ${description.kind}${keyPositions[index].thumb ? " thumb" : ""}`;
   element.innerHTML = html;
   element.querySelector(".tap").textContent = description.tap;
+  if (description.tap.length > 5) element.classList.add("long");
   element.querySelector(".hold")?.replaceChildren(description.hold);
   element.querySelector(".inherited")?.replaceChildren(inheritedLabel(keymap, layer, index));
   if (description.layer !== undefined) element.style.setProperty("--target-color", layerColors[description.layer % layerColors.length]);
@@ -40,7 +40,7 @@ function placeKey(element, position) {
 
 function attachDrag(element, index, handlers) {
   element.draggable = true;
-  element.addEventListener("dragstart", (event) => event.dataTransfer.setData("text/plain", String(index)));
+  element.addEventListener("dragstart", (event) => event.dataTransfer.setData(dragType, String(index)));
   element.addEventListener("dragover", (event) => {
     event.preventDefault();
     element.classList.add("drop-target");
@@ -49,8 +49,8 @@ function attachDrag(element, index, handlers) {
   element.addEventListener("drop", (event) => {
     event.preventDefault();
     element.classList.remove("drop-target");
-    const from = Number(event.dataTransfer.getData("text/plain"));
-    if (Number.isInteger(from) && from !== index) handlers.onSwap(from, index);
+    const data = event.dataTransfer.getData(dragType);
+    if (/^\d+$/.test(data) && Number(data) !== index) handlers.onSwap(Number(data), index);
   });
 }
 
@@ -74,6 +74,6 @@ export function renderBoard(container, view, handlers) {
 
 export function fitBoard(container) {
   const available = container.parentElement.clientWidth - 8;
-  const unit = Math.max(36, Math.min(64, Math.floor(available / boardSize.width)));
+  const unit = Math.max(36, Math.min(84, Math.floor(available / boardSize.width)));
   document.documentElement.style.setProperty("--u", `${unit}px`);
 }
