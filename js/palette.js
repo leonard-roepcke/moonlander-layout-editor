@@ -70,7 +70,9 @@ export function openPalette(dialog, commands, initialQuery = "") {
       view.active = moveActive(view.active, delta, view.results.length);
       return setActive(dialog, view.active);
     }
-    if (event.key === "Enter") run(view.results[view.active]);
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    run(view.results[view.active]);
   };
   list.onclick = (event) => {
     const item = event.target.closest(".palette-item");

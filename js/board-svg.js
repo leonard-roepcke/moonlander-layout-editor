@@ -44,14 +44,18 @@ export function thumbnailMarkup(cells) {
   return `${svgOpen(layout, "thumbnail")}${caseMarkup(layout, "")}${keys}</svg>`;
 }
 
-function heroLabel(key, text) {
+function heroLabel(key, text, className) {
   if (!text) return "";
   const center = keyCenter(key);
-  return `<text x="${round(center.x)}" y="${round(center.y + 0.13)}"${keyTransform(key)}>${text}</text>`;
+  return `<text class="${className}" x="${round(center.x)}" y="${round(center.y + 0.1)}"${keyTransform(key)}>${text}</text>`;
+}
+
+export function boardMarkup(cells, { className, keyClass, label }) {
+  const layout = layouts.split;
+  const keys = layout.keys.map((key, index) => keyRect(key, 0.06, `${keyClass}-key ${cells[index].kind}`, cells[index].color ? `--cell: ${cells[index].color}` : "") + heroLabel(key, cells[index].label, `${keyClass}-label ${cells[index].kind}`)).join("");
+  return `${svgOpen(layout, className, label)}${caseMarkup(layout, `${keyClass}-case-gradient`)}${keys}</svg>`;
 }
 
 export function heroMarkup(cells) {
-  const layout = layouts.split;
-  const keys = layout.keys.map((key, index) => keyRect(key, 0.06, `hero-key ${cells[index].kind}`, cells[index].color ? `--cell: ${cells[index].color}` : "") + heroLabel(key, cells[index].label)).join("");
-  return `${svgOpen(layout, "hero-board", "Illustration of the split Moonlander keyboard")}${caseMarkup(layout, "hero-case-gradient")}${keys}</svg>`;
+  return boardMarkup(cells, { className: "hero-board", keyClass: "hero", label: "Illustration of the split Moonlander keyboard" });
 }

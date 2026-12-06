@@ -6,7 +6,7 @@
   <title>Moonlander Layout Editor</title>
   <meta name="description" content="View and edit Moonlander QMK keymaps (keymap.c or exported source zip) in the browser, with live sync to a local folder.">
   <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#0e1016">
+  <meta name="theme-color" content="#0b0d12">
   <script>
     document.documentElement.dataset.theme = localStorage.getItem("theme") ?? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
   </script>
@@ -28,7 +28,6 @@
     <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.4"/><path d="M12 17v.1"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.8v.1"/></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4.2a2 2 0 0 1 3.4 0l7.4 12.8a2 2 0 0 1-1.7 3H4.6a2 2 0 0 1-1.7-3z"/><path d="M12 9.5v4"/><path d="M12 16.8v.1"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8L16.2 9.8"/></symbol>
@@ -39,6 +38,13 @@
     <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.2c0 4.4-3 8.2-7 9.8-4-1.6-7-5.4-7-9.8V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></symbol>
     <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2.5L4.5 13.5H11l-1 8 8.5-11H12z"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7.5 10l3 2.5-3 2.5M13 15h3.5"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5V21"/></symbol>
     <symbol id="i-brand" viewBox="0 0 24 24"><rect x="2.6" y="6" width="8" height="11" rx="2" transform="rotate(-9 6.6 11.5)"/><rect x="13.4" y="6" width="8" height="11" rx="2" transform="rotate(9 17.4 11.5)"/><path d="M5.5 15.5l3 2.4M18.5 15.5l-3 2.4"/></symbol>
   </svg>
 
@@ -47,40 +53,41 @@
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-brand"/></svg></span>
-      <div class="brand-text">
-        <h1>Moonlander Layout Editor</h1>
-        <span class="brand-sub">QMK keymap editor</span>
-      </div>
+      <h1>Moonlander <span class="brand-light">Layout Editor</span></h1>
+      <span id="sync" class="sync" hidden></span>
     </div>
+    <button id="open-palette" class="search-trigger" aria-label="Search keys and actions" aria-keyshortcuts="Control+K">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span class="label">Search keys, layers, actions…</span><span class="kbd-group"><kbd>Ctrl</kbd><kbd>K</kbd></span>
+    </button>
     <div class="actions" role="toolbar" aria-label="Main actions">
-      <div class="group">
-        <button id="open-folder" data-tip="Pick the folder that contains keymap.c.&#10;Edits are written straight to disk; changes made on disk show up here live.">
-          <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span class="label">Open folder</span><span class="pill">Live</span>
-        </button>
-        <button id="open-file" data-tip="Open an exported source .zip or a keymap.c">
-          <svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><span class="label">Open file…</span>
-        </button>
-        <input id="file-input" type="file" accept=".zip,.c" hidden>
-      </div>
-      <div class="group segmented" role="group" aria-label="History">
+      <div class="history" role="group" aria-label="History">
         <button id="undo" class="icon-button" aria-label="Undo" data-tip="Undo · Ctrl+Z" disabled><svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg></button>
         <button id="redo" class="icon-button" aria-label="Redo" data-tip="Redo · Ctrl+Shift+Z" disabled><svg class="icon" aria-hidden="true"><use href="#i-redo"/></svg></button>
       </div>
-      <div class="group segmented" role="group" aria-label="Download">
-        <button id="download-c" data-tip="Download the edited keymap.c" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span class="label">keymap.c</span></button>
-        <button id="download-zip" data-tip="Download the whole source folder as a zip, ready to compile" disabled><svg class="icon" aria-hidden="true"><use href="#i-archive"/></svg><span class="label">Source zip</span></button>
-      </div>
-      <button id="open-flash" class="primary flash-trigger" data-tip="Compile your layout and flash it onto the keyboard in one go">
-        <svg class="icon" aria-hidden="true"><use href="#i-zap"/></svg><span class="label">Flash</span>
+      <button id="open-flash" class="primary flash-trigger" data-build="idle" data-tip="Compile your layout and flash it onto the keyboard in one go">
+        <span class="flash-glyph" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-zap"/></svg></span><span class="label">Flash</span><span class="build-badge" aria-hidden="true"></span>
       </button>
-      <button id="open-palette" class="search-trigger" aria-label="Search keys and actions" aria-keyshortcuts="Control+K">
-        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span class="label">Search</span><span class="kbd-group"><kbd>Ctrl</kbd><kbd>K</kbd></span>
+      <button id="settings-button" class="icon-button settings-trigger" popovertarget="settings-menu" aria-label="Settings and files" aria-haspopup="menu" data-tip="Files, theme &amp; help">
+        <svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg>
       </button>
-      <button id="theme-toggle" class="icon-button" aria-label="Switch theme">
-        <svg class="icon theme-sun" aria-hidden="true"><use href="#i-sun"/></svg><svg class="icon theme-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+    </div>
+    <div id="settings-menu" class="popover menu" popover role="menu" aria-label="Settings and files">
+      <p class="menu-label">Layout</p>
+      <button id="open-folder" role="menuitem">
+        <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span class="label">Open folder</span><span class="pill">Live</span>
       </button>
-      <button class="icon-button" data-open-help aria-label="Keyboard shortcuts and about" data-tip="Shortcuts & about · ?" aria-keyshortcuts="Shift+Slash">
-        <svg class="icon" aria-hidden="true"><use href="#i-help"/></svg>
+      <button id="open-file" role="menuitem">
+        <svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><span class="label">Open file…</span><span class="menu-hint">.zip or .c</span>
+      </button>
+      <input id="file-input" type="file" accept=".zip,.c" hidden>
+      <button id="download-c" role="menuitem" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span class="label">Download keymap.c</span></button>
+      <button id="download-zip" role="menuitem" disabled><svg class="icon" aria-hidden="true"><use href="#i-archive"/></svg><span class="label">Download source zip</span></button>
+      <hr>
+      <button id="theme-toggle" role="menuitemcheckbox" aria-checked="false">
+        <svg class="icon" aria-hidden="true"><use href="#i-contrast"/></svg><span class="label">Dark theme</span><span class="switch" aria-hidden="true"></span>
+      </button>
+      <button role="menuitem" data-open-help aria-keyshortcuts="Shift+Slash">
+        <svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span class="label">Shortcuts &amp; about</span><kbd>?</kbd>
       </button>
     </div>
   </header>
@@ -160,11 +167,11 @@
   </dialog>
 
   <dialog id="flash" class="flash-dialog" aria-labelledby="flash-title">
-    <header class="dialog-head">
-      <h2 id="flash-title">Flash Assistant</h2>
+    <header class="flash-head">
+      <h2 id="flash-title"><svg class="icon" aria-hidden="true"><use href="#i-zap"/></svg>Flash Assistant</h2>
       <button class="icon-button" data-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
     </header>
-    <div id="flash-body" class="flash-body"></div>
+    <div id="flash-body" class="flash-body" aria-live="polite"></div>
   </dialog>
 
   <dialog id="help" class="help" aria-labelledby="help-title">

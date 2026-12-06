@@ -17,6 +17,28 @@ async function keyText(page, index) {
   return page.locator(`.key[data-index="${index}"] .tap`).textContent();
 }
 
+async function openSettings(page) {
+  if (await page.locator("#settings-menu:popover-open").count()) return;
+  await page.click("#settings-button");
+  await page.waitForSelector("#settings-menu:popover-open #open-file");
+}
+
+async function layerCodes(page) {
+  return page.evaluate(() => window.layoutEditor.state.keymap.layers.flat());
+}
+
+async function openLayerMenu(page, layer) {
+  const tab = page.locator(`.layer-tab >> nth=${layer}`);
+  if (!(await tab.evaluate((node) => node.classList.contains("active")))) await tab.click();
+  assert.equal(await tab.evaluate((node) => node.classList.contains("active")), true, "first click switches to the layer");
+  await tab.click();
+  await page.waitForSelector("#layer-menu:popover-open");
+}
+
+async function loadDemoKeymap(page) {
+  await page.evaluate(async () => window.layoutEditor.loadKeymap(await (await fetch("demo/keymap.c")).text(), { kind: "demo", name: "demo/keymap.c", files: new Map() }));
+}
+
 const steps = [];
 function step(name, action) {
   steps.push({ name, action });
@@ -28,6 +50,26 @@ step("demo renders 72 keys and 3 layers", async (page) => {
   assert.equal(await page.locator(".key").count(), 72);
   assert.equal(await page.locator(".layer-tab").count(), 3);
   assert.equal(await keyText(page, 15), "Q");
+});
+
+step("header is compact: settings menu holds files, downloads, theme and help", async (page) => {
+  for (const id of ["#open-folder", "#open-file", "#download-c", "#download-zip", "#theme-toggle"]) assert.equal(await page.locator(id).isVisible(), false, `${id} hidden until the menu opens`);
+  assert.equal(await page.locator("#status").isVisible(), false, "no status line without an error");
+  await openSettings(page);
+  for (const id of ["#open-folder", "#open-file", "#download-c", "#download-zip", "#theme-toggle", "#settings-menu [data-open-help]"]) assert.equal(await page.locator(id).isVisible(), true, `${id} in the menu`);
+  assert.equal(await page.locator("#download-c").isEnabled(), true);
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await page.evaluate(() => document.activeElement.closest("#settings-menu") !== null), true, "arrow keys move inside the menu");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#settings-menu:popover-open").count(), 0, "Escape closes the menu");
+  await openSettings(page);
+  await page.click("#settings-menu [data-open-help]");
+  await page.waitForSelector("#help[open]");
+  assert.equal(await page.locator("#settings-menu:popover-open").count(), 0, "running an item closes the menu");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+k");
+  await page.waitForSelector("#palette[open]");
+  await page.keyboard.press("Escape");
 });
 
 step("picker changes a key, undo and redo work", async (page) => {
@@ -59,15 +101,22 @@ step("drag swaps keys", async (page) => {
   assert.equal(await keyText(page, 17), "W");
 });
 
-step("layers can be added and removed", async (page) => {
-  await page.click("text=+ Layer");
+step("the + card adds a layer, the layer menu deletes it", async (page) => {
+  await page.click(".layer-new");
   assert.equal(await page.locator(".layer-tab").count(), 4);
-  page.once("dialog", (dialog) => dialog.accept());
-  await page.click("text=− Last layer");
+  assert.equal(await page.evaluate(() => window.layoutEditor.state.layer), 3, "new layer is opened");
+  assert.equal(await page.evaluate(() => window.layoutEditor.state.keymap.layers[3].every((code) => code === "KC_TRANSPARENT")), true);
+  await openLayerMenu(page, 3);
+  await page.click("#layer-menu button.danger");
+  await page.waitForSelector("#layer-menu .confirm-delete");
+  assert.match(await page.locator("#layer-menu").textContent(), /No other key leads to this layer/);
+  await page.click("#layer-menu .confirm-delete");
   assert.equal(await page.locator(".layer-tab").count(), 3);
+  assert.equal(await page.locator("#layer-menu:popover-open").count(), 0);
 });
 
 step("downloaded keymap.c parses and contains edits", async (page) => {
+  await openSettings(page);
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#download-c")]);
   const text = await (await download.createReadStream()).toArray().then((chunks) => Buffer.concat(chunks).toString());
   assert.match(text, /LAYOUT_moonlander\(/);
@@ -82,6 +131,7 @@ step("zip round trip through import and export", async (page) => {
     await window.layoutEditor.openFile(new File([zip], "layout.zip"));
   });
   assert.equal(await keyText(page, 15), "Q");
+  await openSettings(page);
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#download-zip")]);
   const bytes = Buffer.concat(await (await download.createReadStream()).toArray());
   const names = await page.evaluate(async (data) => {
@@ -103,7 +153,8 @@ step("live folder sync: external edits appear, UI edits are written", async (pag
     await writable.close();
     await window.layoutEditor.attachFolder(folder);
   });
-  await page.waitForSelector("#status .live");
+  await page.waitForSelector("#sync.live");
+  assert.equal(await page.locator("#sync").textContent(), "layout");
   await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     const file = await (await (await root.getDirectoryHandle("layout")).getDirectoryHandle("zsa_source")).getFileHandle("keymap.c");
@@ -179,7 +230,7 @@ step("external edit on another layer keeps the view, undo keeps external edits",
 
 step("one-click flash: compiles via helper, detects the board and flashes", async (page) => {
   await page.click("#open-flash");
-  await page.waitForSelector(".assist-step.done >> text=Firmware ready", { timeout: 10000 });
+  await page.waitForSelector(".track-step.done >> text=Firmware ready", { timeout: 10000 });
   await page.waitForSelector("text=Done. Your new layout is on the keyboard.", { timeout: 15000 });
   const result = await page.evaluate(() => ({
     build: window.mockBuilds.at(-1),
@@ -204,6 +255,7 @@ step("flash assistant explains a missing build helper", async (page) => {
   await page.click("#open-flash");
   await page.waitForSelector(".assist-command code");
   assert.match(await page.locator(".assist-command code").textContent(), /install-helper\.sh/);
+  assert.equal(await page.locator(".flash-track").isVisible(), false, "the helper screen shows one instruction, no progress track");
   await page.evaluate(() => (window.mockHelperDown = false));
   await page.click("#flash [data-close]");
   await page.evaluate(() => document.activeElement?.blur());
@@ -219,6 +271,8 @@ step("broken file on disk shows error and keeps layout", async (page) => {
   });
   await page.waitForSelector("#status.error", { timeout: 4000 });
   assert.equal(await keyText(page, 16), "K");
+  await page.click("#status .status-dismiss");
+  assert.equal(await page.locator("#status").isVisible(), false);
 });
 
 async function editorState(page) {
@@ -285,14 +339,78 @@ step("help dialog opens with ? and closes with Escape", async (page) => {
   assert.equal(await page.locator("#help[open]").count(), 0);
 });
 
+step("deleting a middle layer from the layer menu renumbers references, undo restores it", async (page) => {
+  await loadDemoKeymap(page);
+  const before = await layerCodes(page);
+  assert.ok(before.includes("MO(1)") && before.includes("LT(1, KC_GRAVE)") && before.includes("LT(2, KC_SCLN)"));
+  await openLayerMenu(page, 1);
+  await page.click("#layer-menu button.danger");
+  await page.waitForSelector("#layer-menu .ref-list");
+  assert.equal(await page.locator("#layer-menu .ref-list li").count(), 4, "MO(1), TG(1) twice and LT(1, …) lead to layer 1");
+  assert.match(await page.locator("#layer-menu .ref-list").textContent(), /LT\(1, KC_GRAVE\)→ types /);
+  await page.click("#layer-menu .confirm-delete");
+  assert.equal(await page.locator(".layer-tab").count(), 2);
+  const after = await layerCodes(page);
+  assert.equal(after.some((code) => /^(MO|TG)\(1\)$/.test(code)), false, "keys that led to the deleted layer are disabled");
+  assert.ok(after.includes("KC_GRAVE"), "layer-tap to the deleted layer keeps its tap key");
+  assert.ok(after.includes("LT(1, KC_SCLN)"), "LT(2, …) now points to layer 1");
+  assert.equal(after.includes("LT(2, KC_SCLN)"), false);
+  await page.keyboard.press("Control+z");
+  assert.equal(await page.locator(".layer-tab").count(), 3, "undo brings the layer back");
+  assert.deepEqual(await layerCodes(page), before);
+});
+
+step("layer options button and palette both offer deleting any layer", async (page) => {
+  await page.hover(".layer-card >> nth=2");
+  await page.click(".layer-card >> nth=2 >> .layer-more");
+  await page.waitForSelector("#layer-menu:popover-open >> text=Delete layer 2");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#layer-menu:popover-open").count(), 0);
+  await page.keyboard.press("0");
+  await runPalette(page, "delete layer 0");
+  await page.waitForSelector("#layer-menu:popover-open .confirm-delete");
+  await page.click("#layer-menu .ghost");
+  assert.equal(await page.locator("#layer-menu .confirm-delete").count(), 0, "cancel goes back");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".layer-tab").count(), 3);
+});
+
+step("Flash button shows the background build state", async (page) => {
+  await page.waitForSelector('#open-flash[data-build="ready"]', { timeout: 6000 });
+  assert.equal(await page.locator("#open-flash .build-badge").isVisible(), true, "ready badge");
+  const demo = await page.evaluate(async () => (await (await fetch("demo/keymap.c")).text()));
+  const load = (text) => page.evaluate((source) => window.layoutEditor.loadKeymap(source, { kind: "file", name: "keymap.c", files: new Map() }), text);
+  await load(demo.replace("KC_Q,", "KC_Z,"));
+  await page.waitForFunction(() => {
+    const button = document.querySelector("#open-flash");
+    return button.dataset.build === "building" && getComputedStyle(button.querySelector(".flash-glyph"), "::after").content !== "none";
+  }, null, { timeout: 4000, polling: 20 });
+  await page.waitForSelector('#open-flash[data-build="ready"]', { timeout: 4000 });
+  await load(demo.replace("KC_Q,", "BROKEN,"));
+  await page.waitForSelector('#open-flash[data-build="error"]', { timeout: 4000 });
+  assert.match(await page.getAttribute("#open-flash", "data-tip"), /does not compile/);
+  await page.click("#open-flash");
+  await page.waitForSelector(".flash-error", { timeout: 6000 });
+  assert.match(await page.locator(".flash-error").textContent(), /BROKEN/);
+  assert.equal(await page.locator(".flash-log pre").isVisible(), false, "compile log is collapsed");
+  await page.click(".flash-log summary");
+  assert.equal(await page.locator(".flash-log pre").isVisible(), true);
+  await page.click("#flash [data-close]");
+  await loadDemoKeymap(page);
+  await page.waitForSelector('#open-flash[data-build="ready"]', { timeout: 6000 });
+});
+
 step("theme toggle switches theme and remembers it", async (page) => {
   const before = await page.evaluate(() => document.documentElement.dataset.theme);
+  await openSettings(page);
   await page.click("#theme-toggle");
+  assert.equal(await page.locator("#settings-menu:popover-open").count(), 1, "the theme switch keeps the menu open");
   const after = await page.evaluate(() => document.documentElement.dataset.theme);
   assert.notEqual(after, before);
   assert.equal(await page.evaluate(() => localStorage.getItem("theme")), after);
   await page.reload();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), after);
+  await openSettings(page);
   await page.click("#theme-toggle");
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), before);
 });

@@ -4,7 +4,8 @@ import { caseMarkup } from "./board-svg.js";
 
 const dragType = "application/x-moonlander-key";
 const minSplitUnit = 42;
-const maxUnit = 76;
+const maxUnit = 88;
+const boardBottomSpace = 44;
 const handlersByBoard = new WeakMap();
 
 export const layerColors = ["#7c9cff", "#5fd4a0", "#ff9b6b", "#c58cff", "#46d3e6", "#f5c55f", "#ff7a9a", "#a3e36b"];
@@ -190,7 +191,8 @@ export function renderBoard(container, view, handlers) {
   if (!handlersByBoard.has(container)) bindEvents(container);
   handlersByBoard.set(container, handlers);
   const wrap = container.parentElement;
-  const { layout, unit } = chooseLayout(wrap.clientWidth - 4, window.innerHeight - 300);
+  const top = wrap.getBoundingClientRect().top + window.scrollY;
+  const { layout, unit } = chooseLayout(wrap.clientWidth - 4, Math.max(320, window.innerHeight - top - boardBottomSpace));
   container.style.setProperty("--u", `${unit}px`);
   container.style.width = `${layout.size.width * unit}px`;
   container.style.height = `${layout.size.height * unit}px`;

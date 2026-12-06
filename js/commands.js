@@ -20,7 +20,7 @@ function editCommands(state, actions) {
     { group: "Edit", title: "Undo", icon: "undo", shortcut: ["Ctrl", "Z"], run: actions.undo, hidden: !state.history.length, featured: true },
     { group: "Edit", title: "Redo", icon: "redo", shortcut: ["Ctrl", "⇧", "Z"], run: actions.redo, hidden: !state.future.length },
     { group: "Edit", title: "Add layer", icon: "plus", keywords: "new layer", run: actions.addLayer },
-    { group: "Edit", title: "Remove last layer", icon: "minus", keywords: "delete layer", run: actions.removeLastLayer },
+    { group: "Edit", title: `Delete layer ${state.layer}`, icon: "trash", keywords: "remove delete layer current", hint: "Asks first and lists keys that lead to it", run: () => actions.deleteLayer(state.layer), hidden: state.keymap.layers.length <= 1 },
   ];
 }
 

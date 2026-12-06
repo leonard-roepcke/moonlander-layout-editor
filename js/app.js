@@ -2,23 +2,31 @@ import { focusKey, layerColor, renderBoard } from "./board.js";
 import { createFlashDialog } from "./flash-dialog.js";
 import { createAutoBuilder } from "./autobuild.js";
 import { focusEditor, renderEditor } from "./editor-panel.js";
-import { MAX_LAYERS, parseKeymap, serializeKeymap, withKey, withNewLayer, withoutLastLayer, withSwappedKeys } from "./keymap.js";
+import { MAX_LAYERS, parseKeymap, serializeKeymap, withKey, withNewLayer, withoutLayer, withSwappedKeys } from "./keymap.js";
 import { connectFolder, folderSyncSupported, hasPermission, rememberFolder, rememberedFolder, requestPermission } from "./sync.js";
 import { readZip, writeZip } from "./zip.js";
-import { renderLayers } from "./layers-panel.js";
+import { confirmLayerDeletion, renderLayers } from "./layers-panel.js";
+import { attachPopover } from "./popover.js";
 import { buildCommands } from "./commands.js";
 import { openPalette } from "./palette.js";
 import { installTheme, toggleTheme } from "./theme.js";
-import { installTooltips, toast as showToast } from "./ui.js";
+import { element, icon, installTooltips, toast as showToast } from "./ui.js";
 import { renderHero } from "./welcome.js";
 
 const byId = (id) => document.getElementById(id);
 const state = { keymap: null, layer: 0, selected: null, cursor: 0, history: [], future: [], connection: null, origin: null, flashKeys: new Set(), changedLayers: new Set(), diskText: "", expectedDisk: "" };
 const historyLimit = 200;
 
-function setStatus(html, isError = false) {
-  byId("status").innerHTML = html;
-  byId("status").classList.toggle("error", isError);
+function clearError() {
+  byId("status").replaceChildren();
+  byId("status").classList.remove("error");
+}
+
+function showError(html) {
+  const dismiss = element("button", { type: "button", className: "icon-button status-dismiss", ariaLabel: "Dismiss" }, [icon("x")]);
+  dismiss.addEventListener("click", clearError);
+  byId("status").replaceChildren(icon("alert"), element("span", { className: "status-text", innerHTML: html }), dismiss);
+  byId("status").classList.add("error");
 }
 
 function escapeHtml(text) {
@@ -29,10 +37,13 @@ function toast(text, tone = "warning") {
   showToast(text, tone);
 }
 
-function originStatus() {
-  if (!state.origin) return "";
-  if (state.connection) return `<span class="live">Live</span><span class="status-text">Syncing <code>${escapeHtml(state.connection.folderName)}/${escapeHtml(state.connection.path)}</code></span>`;
-  return `<span class="origin-badge">Local copy</span><span class="status-text"><code>${escapeHtml(state.origin.name)}</code> · not synced to disk, download when done</span>`;
+function renderSync(detail = "") {
+  const sync = byId("sync");
+  sync.hidden = !state.connection;
+  if (!state.connection) return sync.classList.remove("live");
+  sync.classList.add("live");
+  sync.textContent = state.connection.folderName;
+  sync.dataset.tip = `Live sync with ${state.connection.folderName}/${state.connection.path}\nEdits save instantly; changes on disk appear here.${detail ? `\n${detail}` : ""}`;
 }
 
 function renderChrome() {
@@ -50,7 +61,7 @@ function renderChrome() {
 function render() {
   if (!state.keymap) return;
   renderChrome();
-  renderLayers(byId("layers"), state, { onSwitch: switchLayer, onAdd: addLayer, onRemoveLast: removeLastLayer, onHighlight: highlightLayer });
+  renderLayers(byId("layers"), state, { onSwitch: switchLayer, onAdd: addLayer, onDelete: deleteLayer, onHighlight: highlightLayer });
   renderBoard(byId("board"), state, { onSelect: selectKey, onSwap: swapKeys, onNavigate: navigateTo, onActivate: activateKey });
   renderEditor(byId("editor"), state, { onChange: setSelectedKey, onDeselect: deselect, onGoToLayer: switchLayer, onSelectKey: jumpToKey });
   state.flashKeys = new Set();
@@ -102,15 +113,17 @@ function deselect() {
   focusKey(byId("board"), index);
 }
 
-function layerReferences(keymap, layer) {
-  return keymap.layers.flatMap((keys, onLayer) => keys.map((key, index) => ({ key, onLayer, index }))).filter(({ key }) => new RegExp(`\\(\\s*${layer}\\s*[,)]`).test(key));
+function layerAfterDeletion(current, removed, remaining) {
+  if (current > removed) return current - 1;
+  return Math.min(current, remaining - 1);
 }
 
-function removeLastLayer() {
-  const last = state.keymap.layers.length - 1;
-  const references = layerReferences(state.keymap, last).filter(({ onLayer }) => onLayer !== last);
-  const warning = references.length ? `\n\n${references.length} key(s) still point to it: ${references.map(({ onLayer, index, key }) => `L${onLayer} #${index} ${key}`).join(", ")}` : "";
-  if (confirm(`Delete layer ${last}?${warning}`)) commit(withoutLastLayer(state.keymap), Math.min(state.layer, last - 1));
+function deleteLayer(layer) {
+  const next = withoutLayer(state.keymap, layer);
+  if (next === state.keymap) return;
+  state.selected = null;
+  commit(next, layerAfterDeletion(state.layer, layer, next.layers.length));
+  toast(`Deleted layer ${layer} · Ctrl+Z brings it back`, "info");
 }
 
 function selectKey(index) {
@@ -131,7 +144,7 @@ async function resolveConflict(diskText, base) {
   try {
     diskKeymap = parseKeymap(diskText);
   } catch (error) {
-    setStatus(`keymap.c on disk is not readable (${escapeHtml(error.message)}); your edit is kept here and will be saved with the next change`, true);
+    showError(`keymap.c on disk is not readable (${escapeHtml(error.message)}); your edit is kept here and will be saved with the next change`);
     return;
   }
   const merged = mergedOnto(diskKeymap, base, state.keymap);
@@ -158,9 +171,9 @@ async function persist(base) {
     const result = await state.connection.write(text, expected);
     if (result?.conflict !== undefined) return resolveConflict(result.conflict, base);
     state.diskText = text;
-    setStatus(`${originStatus()} · saved ${new Date().toLocaleTimeString()}`);
+    renderSync(`Saved ${new Date().toLocaleTimeString()}`);
   } catch (error) {
-    setStatus(`Could not write keymap.c: ${escapeHtml(error.message)}`, true);
+    showError(`Could not write keymap.c: ${escapeHtml(error.message)}`);
   }
 }
 
@@ -222,18 +235,19 @@ function loadKeymap(text, origin) {
   state.changedLayers = new Set();
   state.diskText = text;
   state.expectedDisk = text;
-  setStatus(originStatus());
+  clearError();
+  renderSync();
   if (!state.connection) localStorage.setItem("lastKeymap", text);
   render();
 }
 
 function applyExternalChange(text, error) {
-  if (error) return setStatus(`Lost access to keymap.c: ${escapeHtml(error.message)}`, true);
+  if (error) return showError(`Lost access to keymap.c: ${escapeHtml(error.message)}`);
   let next;
   try {
     next = parseKeymap(text);
   } catch (parseError) {
-    return setStatus(`keymap.c changed on disk but could not be read: ${escapeHtml(parseError.message)} (waiting for a valid version)`, true);
+    return showError(`keymap.c changed on disk but could not be read: ${escapeHtml(parseError.message)} (waiting for a valid version)`);
   }
   next = keepLocalEdits(next);
   state.diskText = text;
@@ -244,7 +258,8 @@ function applyExternalChange(text, error) {
   state.layer = Math.min(state.layer, next.layers.length - 1);
   state.flashKeys = new Set(changes.filter((change) => change.layer === state.layer).map((change) => change.index));
   changes.filter((change) => change.layer !== state.layer).forEach((change) => state.changedLayers.add(change.layer));
-  setStatus(`${originStatus()} · reloaded from disk ${new Date().toLocaleTimeString()}`);
+  clearError();
+  renderSync(`Reloaded from disk ${new Date().toLocaleTimeString()}`);
   toast(externalSummary(changes, layerDelta), "info");
   render();
 }
@@ -278,7 +293,7 @@ async function openFolder() {
   try {
     await attachFolder(await window.showDirectoryPicker({ mode: "readwrite", id: "moonlander-layout" }));
   } catch (error) {
-    if (error.name !== "AbortError") setStatus(escapeHtml(error.message), true);
+    if (error.name !== "AbortError") showError(escapeHtml(error.message));
   }
 }
 
@@ -292,7 +307,7 @@ async function openFile(file) {
     if (!keymapPath) throw new Error("The zip contains no keymap.c");
     loadKeymap(new TextDecoder().decode(files.get(keymapPath)), { kind: "file", name: file.name, files, keymapPath });
   } catch (error) {
-    setStatus(`Could not open ${escapeHtml(file.name)}: ${escapeHtml(error.message)}`, true);
+    showError(`Could not open ${escapeHtml(file.name)}: ${escapeHtml(error.message)}`);
   }
 }
 
@@ -334,10 +349,10 @@ async function downloadZip() {
 async function offerReconnect() {
   const folder = await rememberedFolder();
   if (!folder) return false;
-  if (await hasPermission(folder)) return attachFolder(folder).catch((error) => setStatus(escapeHtml(error.message), true));
+  if (await hasPermission(folder)) return attachFolder(folder).catch((error) => showError(escapeHtml(error.message)));
   byId("reconnect-name").textContent = folder.name;
   byId("reconnect").hidden = false;
-  byId("reconnect-button").onclick = async () => (await requestPermission(folder)) && attachFolder(folder).catch((error) => setStatus(escapeHtml(error.message), true));
+  byId("reconnect-button").onclick = async () => (await requestPermission(folder)) && attachFolder(folder).catch((error) => showError(escapeHtml(error.message)));
 }
 
 function paletteActions() {
@@ -351,7 +366,7 @@ function paletteActions() {
     undo: () => travel("history", "future"),
     redo: () => travel("future", "history"),
     addLayer,
-    removeLastLayer,
+    deleteLayer: confirmLayerDeletion,
     toggleTheme: () => toast(`${toggleTheme() === "light" ? "Light" : "Dark"} theme`, "info"),
     showHelp,
     showFlash,
@@ -422,7 +437,7 @@ function handleGlobalKeys(event, key) {
     return true;
   }
   if (event.key === "Escape") {
-    handleEscape(event);
+    if (!document.querySelector(":popover-open")) handleEscape(event);
     return true;
   }
   return false;
@@ -460,21 +475,33 @@ function scheduleResize() {
   });
 }
 
-function bindControls() {
+function closeSettingsAfter(action) {
+  return (event) => {
+    if (byId("settings-menu").matches(":popover-open")) byId("settings-menu").hidePopover();
+    action(event);
+  };
+}
+
+function bindSettingsMenu() {
+  attachPopover(byId("settings-menu"), { anchor: () => byId("settings-button"), align: "end" });
   byId("open-folder").disabled = !folderSyncSupported;
-  if (!folderSyncSupported) byId("open-folder").dataset.tip = "Live folder sync needs a Chromium-based browser (Chrome, Chromium, Edge, Brave).";
-  byId("open-folder").addEventListener("click", openFolder);
-  byId("open-file").addEventListener("click", () => byId("file-input").click());
+  if (!folderSyncSupported) byId("open-folder").querySelector(".pill").textContent = "Chromium only";
+  byId("open-folder").addEventListener("click", closeSettingsAfter(openFolder));
+  byId("open-file").addEventListener("click", closeSettingsAfter(() => byId("file-input").click()));
+  byId("download-c").addEventListener("click", closeSettingsAfter(downloadKeymap));
+  byId("download-zip").addEventListener("click", closeSettingsAfter(downloadZip));
+  byId("theme-toggle").addEventListener("click", toggleTheme);
+  document.querySelectorAll("[data-open-help]").forEach((button) => button.addEventListener("click", closeSettingsAfter(showHelp)));
+}
+
+function bindControls() {
+  bindSettingsMenu();
   byId("file-input").addEventListener("change", (event) => event.target.files[0] && openFile(event.target.files[0]));
   byId("load-demo").addEventListener("click", loadDemo);
   byId("undo").addEventListener("click", () => travel("history", "future"));
   byId("redo").addEventListener("click", () => travel("future", "history"));
-  byId("download-c").addEventListener("click", downloadKeymap);
-  byId("download-zip").addEventListener("click", downloadZip);
   byId("open-palette").addEventListener("click", showPalette);
   byId("open-flash").addEventListener("click", showFlash);
-  byId("theme-toggle").addEventListener("click", toggleTheme);
-  document.querySelectorAll("[data-open-help]").forEach((button) => button.addEventListener("click", showHelp));
   document.querySelectorAll("dialog [data-close]").forEach((button) => button.addEventListener("click", () => button.closest("dialog").close()));
   byId("help").addEventListener("click", (event) => event.target === byId("help") && byId("help").close());
   document.addEventListener("keydown", handleShortcut);
