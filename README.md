@@ -21,9 +21,16 @@ node tools/keymap.mjs path/to/keymap.c set 0 15 KC_Q    # set layer 0, key 15
 node tools/keymap.mjs path/to/keymap.c swap 0 15 16     # swap two keys
 ```
 
-## Flashing
+## Building firmware
 
-The app edits the source. To get firmware, compile the folder with QMK (ZSA's fork, `github.com/zsa/qmk_firmware`) and flash the `.bin`, for example with Keymapp.
+`tools/build-firmware.sh` compiles the folder into flashable `.bin` files, locally and without root:
+
+```sh
+tools/build-firmware.sh path/to/layout_source            # both board revisions -> path/to/firmware/
+tools/build-firmware.sh path/to/layout_source revb       # only rev B
+```
+
+On first run it downloads the ARM GCC toolchain (to `~/.local/share/arm-gnu-toolchain`), installs the `qmk` command with `uv` if missing, and clones ZSA's QMK fork (`firmware25`, to `~/.cache/moonlander-layout-editor`). `tools/bin/dfu-suffix` is a small stand-in for `dfu-util`'s tool, so the `.bin` gets the same DFU trailer as Oryx builds. Flash the `.bin` for your board revision with Keymapp ("Flash" → choose file).
 
 ## Development
 
