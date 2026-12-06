@@ -58,7 +58,7 @@ test("a fresh layout has one QWERTZ layer and keeps the template's other code", 
 test("QWERTZ letters sit one column inward and spare thumb keys stay empty", () => {
   assert.deepEqual(qwertzKeys.slice(16, 21), ["KC_Q", "KC_W", "KC_E", "KC_R", "KC_T"]);
   assert.deepEqual(qwertzKeys.slice(21, 28), ["DE_Z", "KC_U", "KC_I", "KC_O", "KC_P", "DE_UDIA", "DE_PLUS"]);
-  assert.equal(qwertzKeys[14], "KC_TRANSPARENT");
-  assert.equal(qwertzKeys[66], "KC_SPACE");
-  assert.deepEqual(qwertzKeys.slice(67, 69), ["KC_TRANSPARENT", "KC_TRANSPARENT"]);
+  assert.deepEqual([qwertzKeys[59], qwertzKeys[60]], ["KC_SPACE", "KC_SPACE"]);
+  assert.deepEqual([qwertzKeys[13], qwertzKeys[53]], ["KC_BSPC", "KC_ENTER"]);
+  assert.deepEqual(qwertzKeys.slice(66), Array(6).fill("KC_TRANSPARENT"));
 });

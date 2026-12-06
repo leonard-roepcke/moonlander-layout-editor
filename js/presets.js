@@ -4,12 +4,12 @@ const germanInclude = '#include "keymap_german.h"';
 const empty = "KC_TRANSPARENT";
 
 export const qwertzKeys = [
-  "KC_ESCAPE", "DE_CIRC", "KC_1", "KC_2", "KC_3", "KC_4", "KC_5", "KC_6", "KC_7", "KC_8", "KC_9", "KC_0", "DE_SS", "DE_ACUT",
-  empty, "KC_TAB", "KC_Q", "KC_W", "KC_E", "KC_R", "KC_T", "DE_Z", "KC_U", "KC_I", "KC_O", "KC_P", "DE_UDIA", "DE_PLUS",
-  empty, "KC_CAPS_LOCK", "KC_A", "KC_S", "KC_D", "KC_F", "KC_G", "KC_H", "KC_J", "KC_K", "KC_L", "DE_ODIA", "DE_ADIA", "DE_HASH",
-  "DE_LABK", "KC_LEFT_SHIFT", "DE_Y", "KC_X", "KC_C", "KC_V", "KC_M", "DE_COMM", "DE_DOT", "DE_MINS", "KC_RIGHT_SHIFT", empty,
-  empty, "KC_LEFT_CTRL", "KC_LEFT_GUI", "KC_LEFT_ALT", empty, "KC_B", "KC_N", "KC_RIGHT_ALT", "KC_RIGHT_GUI", "KC_APPLICATION", "KC_RIGHT_CTRL", empty,
-  "KC_SPACE", empty, empty, "KC_BSPC", "KC_ENTER", "KC_SPACE",
+  "KC_ESCAPE", "DE_CIRC", "KC_1", "KC_2", "KC_3", "KC_4", "KC_5", "KC_6", "KC_7", "KC_8", "KC_9", "KC_0", "DE_SS", "KC_BSPC",
+  "DE_ACUT", "KC_TAB", "KC_Q", "KC_W", "KC_E", "KC_R", "KC_T", "DE_Z", "KC_U", "KC_I", "KC_O", "KC_P", "DE_UDIA", "DE_PLUS",
+  empty, "KC_ESCAPE", "KC_A", "KC_S", "KC_D", "KC_F", "KC_G", "KC_H", "KC_J", "KC_K", "KC_L", "DE_ODIA", "DE_ADIA", "DE_HASH",
+  "DE_LABK", "KC_LEFT_SHIFT", "DE_Y", "KC_X", "KC_C", "KC_V", "KC_N", "DE_COMM", "DE_DOT", "DE_MINS", "KC_RIGHT_SHIFT", "KC_ENTER",
+  "KC_LEFT_CTRL", "KC_LEFT_GUI", "KC_LEFT_ALT", empty, "KC_B", "KC_SPACE", "KC_SPACE", "KC_M", "KC_PRINT_SCREEN", "KC_RIGHT_ALT", "KC_RIGHT_GUI", "KC_RIGHT_CTRL",
+  empty, empty, empty, empty, empty, empty,
 ];
 
 export const layerPresets = [
