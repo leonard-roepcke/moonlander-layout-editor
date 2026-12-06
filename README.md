@@ -1,0 +1,37 @@
+# Moonlander Layout Editor
+
+View and edit a Moonlander QMK keymap (`keymap.c`, e.g. from an exported source zip) in the browser.
+
+**App:** https://leonard-roepcke.github.io/moonlander-layout-editor/
+
+- **Open folder (live)** (Chromium-based browsers): pick the folder that contains `keymap.c`. Every edit is written to the file at once, and changes made to the file by anything else (an editor, a script, an AI agent) show up in the app within a second.
+- **Open file…**: open a source `.zip` or a `keymap.c`, edit it, then download `keymap.c` or a source zip.
+- Click a key to edit it, drag a key onto another to swap them, `Ctrl+Z` / `Ctrl+Shift+Z` to undo and redo, `1`–`8` to switch layers.
+
+Only the `keymaps[]` array is rewritten; everything else in `keymap.c` (macros, LED maps, …) stays exactly as it was. An unchanged file round-trips byte for byte.
+
+## Command line
+
+`tools/keymap.mjs` edits the same file from a terminal (handy for scripts and AI agents, the app picks the change up live):
+
+```sh
+node tools/keymap.mjs path/to/keymap.c show 0           # grid of layer 0 with key numbers
+node tools/keymap.mjs path/to/keymap.c list 0           # "layer index keycode" lines
+node tools/keymap.mjs path/to/keymap.c set 0 15 KC_Q    # set layer 0, key 15
+node tools/keymap.mjs path/to/keymap.c swap 0 15 16     # swap two keys
+```
+
+## Flashing
+
+The app edits the source. To get firmware, compile the folder with QMK (ZSA's fork, `github.com/zsa/qmk_firmware`) and flash the `.bin`, for example with Keymapp.
+
+## Development
+
+```sh
+npm install        # test driver only, the app has no dependencies
+npm test           # unit tests
+npm run e2e        # browser tests (uses /usr/bin/chromium, override with CHROMIUM_PATH)
+npm run serve      # http://localhost:8765
+```
+
+Not affiliated with ZSA.

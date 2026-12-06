@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Moonlander Layout Editor</title>
+  <meta name="description" content="View and edit Moonlander QMK keymaps (keymap.c or exported source zip) in the browser, with live sync to a local folder.">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='1' y='3' width='14' height='10' rx='2' fill='%237aa2f7'/></svg>">
+</head>
+<body>
+  <header class="topbar">
+    <h1>Moonlander Layout Editor</h1>
+    <div class="actions">
+      <button id="open-folder" class="primary" title="Pick the folder that contains keymap.c. Edits are written straight to disk, and changes made on disk show up here live.">Open folder (live)</button>
+      <button id="open-file" title="Open an exported source .zip or a keymap.c">Open file…</button>
+      <input id="file-input" type="file" accept=".zip,.c" hidden>
+      <button id="load-demo">Demo</button>
+      <span class="divider"></span>
+      <button id="undo" title="Undo (Ctrl+Z)" disabled>Undo</button>
+      <button id="redo" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+      <span class="divider"></span>
+      <button id="download-c" disabled>keymap.c ↓</button>
+      <button id="download-zip" disabled>Source zip ↓</button>
+    </div>
+  </header>
+
+  <div id="status" class="status" role="status"></div>
+  <div id="reconnect" class="banner" hidden>
+    <span>Reconnect to the last folder <strong id="reconnect-name"></strong> to keep syncing?</span>
+    <button id="reconnect-button" class="primary">Reconnect</button>
+  </div>
+
+  <main id="workspace" hidden>
+    <nav id="layers" class="layers" aria-label="Layers"></nav>
+    <section class="board-wrap">
+      <div id="board" class="board"></div>
+      <p class="hint">Click a key to edit it · drag a key onto another to swap · ▽ = transparent (falls through to the layer below)</p>
+    </section>
+    <aside id="editor" class="editor"></aside>
+  </main>
+
+  <section id="welcome" class="welcome">
+    <h2>Open a layout</h2>
+    <ol>
+      <li>In Oryx, use <em>Download source</em> to get the source <code>.zip</code> of your layout (or use any QMK <code>keymap.c</code> written for <code>LAYOUT_moonlander</code>).</li>
+      <li>Unzip it, then click <strong>Open folder (live)</strong> and pick the unzipped folder. Every edit is saved straight to <code>keymap.c</code>, and changes made to the file by other tools (an editor, a script, an AI agent) appear here within a second.</li>
+      <li>No Chromium-based browser? Use <strong>Open file…</strong> with the zip or <code>keymap.c</code>, then download the result.</li>
+    </ol>
+    <p class="small">Everything stays in your browser. Nothing is uploaded.</p>
+  </section>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
