@@ -2,7 +2,11 @@ import { focusKey, layerColor, renderBoard } from "./board.js";
 import { createFlashDialog } from "./flash-dialog.js";
 import { createAutoBuilder } from "./autobuild.js";
 import { focusEditor, renderEditor } from "./editor-panel.js";
-import { MAX_LAYERS, parseKeymap, serializeKeymap, withKey, withNewLayer, withoutLayer, withSwappedKeys } from "./keymap.js";
+import { KEY_COUNT, MAX_LAYERS, parseKeymap, serializeKeymap, withKey, withoutLayer, withSwappedKeys } from "./keymap.js";
+import { keyCenter, layouts } from "./geometry.js";
+import { freshLayout, presetKeys, withNeededIncludes, withPresetLayer } from "./presets.js";
+import { applyMoves, groupMoves, mergedSelection, toggledSelection } from "./selection.js";
+import { askToConfirm } from "./confirm.js";
 import { connectFolder, folderSyncSupported, hasPermission, rememberFolder, rememberedFolder, requestPermission } from "./sync.js";
 import { readZip, writeZip } from "./zip.js";
 import { confirmLayerDeletion, renderLayers } from "./layers-panel.js";
@@ -14,7 +18,7 @@ import { element, icon, installTooltips, toast as showToast } from "./ui.js";
 import { renderHero } from "./welcome.js";
 
 const byId = (id) => document.getElementById(id);
-const state = { keymap: null, layer: 0, selected: null, cursor: 0, history: [], future: [], connection: null, origin: null, flashKeys: new Set(), changedLayers: new Set(), diskText: "", expectedDisk: "" };
+const state = { keymap: null, layer: 0, selected: null, selection: [], cursor: 0, history: [], future: [], connection: null, origin: null, flashKeys: new Set(), changedLayers: new Set(), diskText: "", expectedDisk: "" };
 const historyLimit = 200;
 
 function clearError() {
@@ -62,7 +66,7 @@ function render() {
   if (!state.keymap) return;
   renderChrome();
   renderLayers(byId("layers"), state, { onSwitch: switchLayer, onAdd: addLayer, onDelete: deleteLayer, onHighlight: highlightLayer });
-  renderBoard(byId("board"), state, { onSelect: selectKey, onSwap: swapKeys, onNavigate: navigateTo, onActivate: activateKey });
+  renderBoard(byId("board"), state, { onSelect: selectKey, onSelectArea: selectArea, onSwap: swapKeys, onNavigate: navigateTo, onActivate: activateKey });
   renderEditor(byId("editor"), state, { onChange: setSelectedKey, onDeselect: deselect, onGoToLayer: switchLayer, onSelectKey: jumpToKey });
   state.flashKeys = new Set();
   scheduleBuild();
@@ -75,16 +79,20 @@ function highlightLayer(layer) {
 
 function switchLayer(index) {
   state.layer = index;
+  state.selection = [];
   state.changedLayers.delete(index);
   render();
 }
 
-function addLayer() {
+function addLayer(preset = "transparent") {
   if (state.keymap.layers.length >= MAX_LAYERS) return toast(`A layout can have at most ${MAX_LAYERS} layers here`, "info");
-  commit(withNewLayer(state.keymap), state.keymap.layers.length);
+  state.selection = [];
+  state.selected = null;
+  commit(withPresetLayer(state.keymap, presetKeys(preset, state.keymap.layers[state.layer])), state.keymap.layers.length);
 }
 
 function navigateTo(index) {
+  state.selection = [];
   state.selected = index;
   state.cursor = index;
   render();
@@ -92,6 +100,7 @@ function navigateTo(index) {
 }
 
 function activateKey(index) {
+  state.selection = [];
   state.selected = index;
   state.cursor = index;
   render();
@@ -105,6 +114,7 @@ function jumpToKey(layer, index) {
 }
 
 function deselect() {
+  if (state.selection.length) return applySelection([], state.cursor);
   if (state.selected === null) return;
   const index = state.selected;
   state.selected = null;
@@ -126,10 +136,34 @@ function deleteLayer(layer) {
   toast(`Deleted layer ${layer} · Ctrl+Z brings it back`, "info");
 }
 
-function selectKey(index) {
+function currentSelection() {
+  if (state.selection.length) return state.selection;
+  return state.selected === null ? [] : [state.selected];
+}
+
+function applySelection(indices, cursor) {
+  state.selection = indices.length > 1 ? indices : [];
+  state.selected = indices.length === 1 ? indices[0] : null;
+  state.cursor = cursor;
+  render();
+}
+
+function selectKey(index, additive = false) {
+  if (additive) return applySelection(toggledSelection(currentSelection(), index), index);
+  state.selection = [];
   state.selected = state.selected === index ? null : index;
   state.cursor = index;
   render();
+}
+
+function selectArea(indices, additive) {
+  const base = additive ? currentSelection() : [];
+  if (!indices.length && additive) return;
+  applySelection(mergedSelection(base, indices), indices[0] ?? state.cursor);
+}
+
+function selectAll() {
+  applySelection([...Array(KEY_COUNT).keys()], state.cursor);
 }
 
 function mergedOnto(diskKeymap, base, edited) {
@@ -177,8 +211,9 @@ async function persist(base) {
   }
 }
 
-function commit(keymap, layer = state.layer) {
-  if (keymap === state.keymap) return;
+function commit(edited, layer = state.layer) {
+  if (edited === state.keymap) return;
+  const keymap = withNeededIncludes(edited);
   state.history = [...state.history.slice(-historyLimit), { before: state.keymap, after: keymap }];
   state.future = [];
   const base = state.keymap;
@@ -188,12 +223,36 @@ function commit(keymap, layer = state.layer) {
   persist(base);
 }
 
+function withLayerKeys(keymap, layer, keys) {
+  return { ...keymap, layers: keymap.layers.map((existing, index) => (index === layer ? keys : existing)) };
+}
+
+function setSelectedKeys(keycode) {
+  const keys = state.keymap.layers[state.layer];
+  if (state.selection.every((index) => keys[index] === keycode)) return render();
+  state.flashKeys = new Set(state.selection);
+  commit(withLayerKeys(state.keymap, state.layer, keys.map((code, index) => (state.selection.includes(index) ? keycode : code))));
+}
+
 function setSelectedKey(keycode) {
+  if (state.selection.length) return setSelectedKeys(keycode);
   if (state.keymap.layers[state.layer][state.selected] === keycode) return render();
   commit(withKey(state.keymap, state.layer, state.selected, keycode));
 }
 
+const keyCenters = layouts.split.keys.map(keyCenter);
+
+function moveGroup(from, to) {
+  const result = groupMoves(keyCenters, state.selection, from, to);
+  if (result.error) return toast(`Can't move the selection there: ${result.error.toLowerCase()}`, "warning");
+  state.flashKeys = new Set(result.moves.map((move) => move.to));
+  state.selection = [...result.targets].sort((first, second) => first - second);
+  commit(withLayerKeys(state.keymap, state.layer, applyMoves(state.keymap.layers[state.layer], result.moves)));
+}
+
 function swapKeys(from, to) {
+  if (state.selection.includes(from)) return moveGroup(from, to);
+  state.selection = [];
   state.flashKeys = new Set([from, to]);
   commit(withSwappedKeys(state.keymap, state.layer, from, to));
   state.selected = to;
@@ -231,6 +290,7 @@ function loadKeymap(text, origin) {
   state.future = [];
   state.layer = 0;
   state.selected = null;
+  state.selection = [];
   state.cursor = 0;
   state.changedLayers = new Set();
   state.diskText = text;
@@ -311,6 +371,24 @@ async function openFile(file) {
   }
 }
 
+function newLayoutQuestion() {
+  if (state.connection) return { title: "Replace keymap.c with a new layout?", text: `The live folder ${state.connection.folderName} gets a fresh QWERTZ layout with one layer. Ctrl+Z brings your current layout back.`, confirmLabel: "Replace with new layout", alternativeLabel: "Download current first" };
+  return { title: "Start a new layout?", text: "You get a fresh QWERTZ layout with one layer. Ctrl+Z brings your current layout back.", confirmLabel: "Start new layout", alternativeLabel: "Download current first" };
+}
+
+async function newLayout() {
+  const template = parseKeymap(await (await fetch("demo/keymap.c")).text());
+  const fresh = freshLayout(template);
+  if (!state.keymap) return loadKeymap(serializeKeymap(fresh), { kind: "new", name: "new layout", files: new Map() });
+  const choice = await askToConfirm({ ...newLayoutQuestion(), iconName: "file-plus" });
+  if (choice === "cancel") return;
+  if (choice === "alternative") downloadKeymap();
+  state.selected = null;
+  state.selection = [];
+  commit(fresh, 0);
+  toast("New layout · Ctrl+Z brings the previous one back", "success");
+}
+
 async function loadDemo() {
   state.connection?.stop();
   state.connection = null;
@@ -366,6 +444,8 @@ function paletteActions() {
     undo: () => travel("history", "future"),
     redo: () => travel("future", "history"),
     addLayer,
+    newLayout,
+    selectAll,
     deleteLayer: confirmLayerDeletion,
     toggleTheme: () => toast(`${toggleTheme() === "light" ? "Light" : "Dark"} theme`, "info"),
     showHelp,
@@ -421,11 +501,11 @@ function isTyping(target) {
 
 function handleEscape(event) {
   if (byId("editor").contains(event.target) && state.selected !== null) return focusKey(byId("board"), state.selected);
-  if (state.selected !== null) deselect();
+  if (state.selected !== null || state.selection.length) deselect();
 }
 
 function clearSelectedKey(event) {
-  if (state.selected === null || !state.keymap) return;
+  if (!currentSelection().length || !state.keymap) return;
   event.preventDefault();
   setSelectedKey("KC_TRANSPARENT");
 }
@@ -452,6 +532,10 @@ function handleShortcut(event) {
     travel(event.shiftKey ? "future" : "history", event.shiftKey ? "history" : "future");
   }
   if ((event.ctrlKey || event.metaKey) && key === "y") travel("future", "history");
+  if ((event.ctrlKey || event.metaKey) && key === "a" && state.keymap) {
+    event.preventDefault();
+    selectAll();
+  }
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === "?") showHelp();
   if (event.key === "Delete" || (event.key === "Backspace" && event.target.matches(".key"))) clearSelectedKey(event);
@@ -486,6 +570,7 @@ function bindSettingsMenu() {
   attachPopover(byId("settings-menu"), { anchor: () => byId("settings-button"), align: "end" });
   byId("open-folder").disabled = !folderSyncSupported;
   if (!folderSyncSupported) byId("open-folder").querySelector(".pill").textContent = "Chromium only";
+  byId("new-layout").addEventListener("click", closeSettingsAfter(newLayout));
   byId("open-folder").addEventListener("click", closeSettingsAfter(openFolder));
   byId("open-file").addEventListener("click", closeSettingsAfter(() => byId("file-input").click()));
   byId("download-c").addEventListener("click", closeSettingsAfter(downloadKeymap));

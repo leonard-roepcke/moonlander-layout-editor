@@ -1,5 +1,6 @@
 import { describeCached as describeKeycode } from "./describe.js";
 import { MAX_LAYERS, withoutLayer } from "./keymap.js";
+import { layerPresets, presetKeys } from "./presets.js";
 import { layerColor } from "./board.js";
 import { thumbnailMarkup } from "./board-svg.js";
 import { keyPlaceName } from "./geometry.js";
@@ -9,6 +10,7 @@ import { element, icon } from "./ui.js";
 
 const actionsByPanel = new WeakMap();
 const menu = { panel: null, container: null, layer: 0, mode: "main", view: null };
+const presets = { panel: null };
 
 function cellFor(code, layer) {
   const description = describeKeycode(code);
@@ -166,9 +168,38 @@ function onCardClick(event, actions) {
   menu.mode = "main";
 }
 
-function addButton(actions) {
-  const add = element("button", { type: "button", className: "layer-new", ariaLabel: "Add layer" }, [icon("plus")]);
-  add.addEventListener("click", () => actions().onAdd());
+function presetOption(preset, view) {
+  const newLayer = view.keymap.layers.length;
+  const keys = presetKeys(preset.id, view.keymap.layers[view.layer]);
+  const title = preset.id === "copy" ? `Copy of layer ${view.layer}` : preset.title;
+  const preview = element("span", { className: "preset-thumb", innerHTML: thumbnailMarkup(keys.map((code) => cellFor(code, newLayer))) });
+  const option = element("button", { type: "button", className: "preset-option", role: "menuitem" }, [preview, element("span", { className: "preset-text" }, [element("strong", { textContent: title }), element("span", { textContent: preset.hint })])]);
+  option.dataset.preset = preset.id;
+  option.addEventListener("click", () => {
+    presets.panel.hidePopover();
+    actionsByPanel.get(menu.container).onAdd(preset.id);
+  });
+  return option;
+}
+
+function renderPresets() {
+  const view = menu.view;
+  const heading = element("p", { className: "menu-label", textContent: `New layer ${view.keymap.layers.length}` });
+  presets.panel.replaceChildren(heading, ...layerPresets.map((preset) => presetOption(preset, view)));
+}
+
+function ensurePresetMenu() {
+  if (presets.panel) return;
+  presets.panel = element("div", { id: "preset-menu", className: "popover menu preset-menu", role: "menu", ariaLabel: "New layer" });
+  presets.panel.popover = "auto";
+  document.body.append(presets.panel);
+  attachPopover(presets.panel, { anchor: () => menu.container.querySelector(".layer-new"), onOpen: renderPresets });
+}
+
+function addButton() {
+  ensurePresetMenu();
+  const add = element("button", { type: "button", className: "layer-new", ariaLabel: "Add layer", ariaHasPopup: "menu" }, [icon("plus")]);
+  add.popoverTargetElement = presets.panel;
   return add;
 }
 
@@ -186,14 +217,14 @@ function ensureCards(container, layerCount) {
   const cards = [...holder.querySelectorAll(".layer-card")];
   if (cards.length === layerCount) return cards;
   const created = [...Array(layerCount).keys()].map(emptyCard);
-  holder.replaceChildren(...created, addButton(() => actionsByPanel.get(container)));
+  holder.replaceChildren(...created, addButton());
   return created;
 }
 
 function updateAddButton(container, layerCount) {
   const add = container.querySelector(".layer-new");
   add.disabled = layerCount >= MAX_LAYERS;
-  add.dataset.tip = add.disabled ? `At most ${MAX_LAYERS} layers` : `Add layer ${layerCount} (all keys transparent)`;
+  add.dataset.tip = add.disabled ? `At most ${MAX_LAYERS} layers` : `Add layer ${layerCount}`;
 }
 
 export function renderLayers(container, view, actions) {

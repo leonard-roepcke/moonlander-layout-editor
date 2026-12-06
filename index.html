@@ -38,7 +38,10 @@
     <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.2c0 4.4-3 8.2-7 9.8-4-1.6-7-5.4-7-9.8V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></symbol>
     <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2.5L4.5 13.5H11l-1 8 8.5-11H12z"/></symbol>
-    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-file-plus" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11.5v6M9 14.5h6"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
     <symbol id="i-tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/></symbol>
@@ -67,12 +70,15 @@
       <button id="open-flash" class="primary flash-trigger" data-build="idle" data-tip="Compile your layout and flash it onto the keyboard in one go">
         <span class="flash-glyph" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-zap"/></svg></span><span class="label">Flash</span><span class="build-badge" aria-hidden="true"></span>
       </button>
-      <button id="settings-button" class="icon-button settings-trigger" popovertarget="settings-menu" aria-label="Settings and files" aria-haspopup="menu" data-tip="Files, theme &amp; help">
-        <svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg>
+      <button id="settings-button" class="icon-button settings-trigger" popovertarget="settings-menu" aria-label="Menu" aria-haspopup="menu" data-tip="Menu: layouts, files, theme &amp; how to use">
+        <svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
       </button>
     </div>
-    <div id="settings-menu" class="popover menu" popover role="menu" aria-label="Settings and files">
+    <div id="settings-menu" class="popover menu" popover role="menu" aria-label="Menu">
       <p class="menu-label">Layout</p>
+      <button id="new-layout" role="menuitem">
+        <svg class="icon" aria-hidden="true"><use href="#i-file-plus"/></svg><span class="label">New layout</span><span class="menu-hint">QWERTZ</span>
+      </button>
       <button id="open-folder" role="menuitem">
         <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span class="label">Open folder</span><span class="pill">Live</span>
       </button>
@@ -86,8 +92,8 @@
       <button id="theme-toggle" role="menuitemcheckbox" aria-checked="false">
         <svg class="icon" aria-hidden="true"><use href="#i-contrast"/></svg><span class="label">Dark theme</span><span class="switch" aria-hidden="true"></span>
       </button>
-      <button role="menuitem" data-open-help aria-keyshortcuts="Shift+Slash">
-        <svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span class="label">Shortcuts &amp; about</span><kbd>?</kbd>
+      <button id="how-to-use" role="menuitem" data-open-help aria-keyshortcuts="Shift+Slash">
+        <svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span class="label">How to use</span><kbd>?</kbd>
       </button>
     </div>
   </header>
@@ -106,7 +112,6 @@
     <section class="board-area" aria-labelledby="board-heading">
       <div class="board-head">
         <h2 id="board-heading" class="board-title"><span class="layer-dot" aria-hidden="true"></span><span id="board-layer-name">Layer 0</span><span id="board-layer-sub" class="board-sub">Base</span></h2>
-        <p class="board-hint"><span>Click a key to edit</span><span>Drag to swap</span><span><kbd>←</kbd><kbd>→</kbd> move</span><span><kbd>Del</kbd> clear</span></p>
       </div>
       <div class="board-wrap">
         <div id="board" class="board" role="group" aria-label="Keyboard keys. Arrow keys move between keys, Enter edits the key."></div>
@@ -153,7 +158,7 @@
 
   <footer class="footer">
     <span>Moonlander Layout Editor · your files never leave this device</span>
-    <span class="footer-links"><button class="link-button" data-open-help>Shortcuts &amp; about</button><span>Not affiliated with ZSA.</span></span>
+    <span class="footer-links"><button class="link-button" data-open-help>How to use</button><span>Not affiliated with ZSA.</span></span>
   </footer>
 
   <dialog id="palette" class="palette" aria-label="Command palette">
@@ -176,37 +181,71 @@
 
   <dialog id="help" class="help" aria-labelledby="help-title">
     <header class="dialog-head">
-      <h2 id="help-title">Shortcuts &amp; about</h2>
+      <h2 id="help-title"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>How to use</h2>
       <button class="icon-button" data-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
     </header>
     <div class="help-body">
-      <section>
-        <h3>Keyboard</h3>
+      <section class="help-card">
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg>Editing keys</h3>
+        <ul class="help-list">
+          <li><strong>Click</strong> a key to edit it in the side panel; pick a key from the list, type a QMK code, or use <em>Press a key</em> to assign whatever you press.</li>
+          <li><strong>Drag</strong> a key onto another to swap them.</li>
+          <li><kbd>Del</kbd> makes the selected keys transparent; undo with <kbd>Ctrl</kbd><kbd>Z</kbd>.</li>
+          <li><strong>Type</strong> turns a key into a tap/hold key, a layer switch or a one-shot modifier.</li>
+        </ul>
+      </section>
+      <section class="help-card">
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg>Selecting several keys</h3>
+        <ul class="help-list">
+          <li><kbd>Shift</kbd> or <kbd>Ctrl</kbd> + click adds or removes keys.</li>
+          <li>Drag across empty board space to draw a selection box.</li>
+          <li><kbd>Ctrl</kbd><kbd>A</kbd> selects every key of the layer, <kbd>Esc</kbd> clears.</li>
+          <li>Drag one selected key to move the whole group; keys in the way take the free spots.</li>
+        </ul>
+      </section>
+      <section class="help-card">
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>Layers</h3>
+        <ul class="help-list">
+          <li>A layer is another meaning for every key, like Shift for the whole keyboard. Layer 0 is the base.</li>
+          <li><strong>+</strong> after the layer cards adds a layer: transparent, blocked, QWERTZ or a copy.</li>
+          <li>Click the active layer card again (or <strong>…</strong>) to delete it; keys that lead to it are listed first.</li>
+          <li>Reach a layer with a key of type <em>Layer switch</em> or <em>Tap key / hold layer</em>.</li>
+        </ul>
+      </section>
+      <section class="help-card">
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>Reading the keys</h3>
+        <ul class="legend">
+          <li><span class="legend-cap basic" aria-hidden="true"><span class="tap">A</span></span><span>Types a key</span></li>
+          <li><span class="legend-cap modtap" aria-hidden="true"><span class="tap">A</span><span class="hold">⌃</span></span><span>Tap types, hold is a modifier or layer</span></li>
+          <li><span class="legend-cap layer" aria-hidden="true" style="--target-color: #ff9b6b"><span class="tap">L2</span></span><span>Layer key, coloured like its target layer</span></li>
+          <li><span class="legend-cap transparent" aria-hidden="true"><span class="tap">▽</span></span><span>Transparent: uses the layer below</span></li>
+          <li><span class="legend-cap none" aria-hidden="true"><span class="tap">✕</span></span><span>Disabled (blocked)</span></li>
+        </ul>
+      </section>
+      <section class="help-card">
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Keyboard shortcuts</h3>
         <dl class="shortcuts">
           <div><dt><kbd>Ctrl</kbd><kbd>K</kbd></dt><dd>Search keys, layers and actions</dd></div>
           <div><dt><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd></dt><dd>Move between keys</dd></div>
           <div><dt><kbd>Enter</kbd></dt><dd>Edit the focused key</dd></div>
-          <div><dt><kbd>Esc</kbd></dt><dd>Back to the keyboard / close the editor</dd></div>
-          <div><dt><kbd>Del</kbd></dt><dd>Make the selected key transparent</dd></div>
+          <div><dt><kbd>Esc</kbd></dt><dd>Back to the keyboard / clear the selection</dd></div>
+          <div><dt><kbd>Ctrl</kbd><kbd>A</kbd></dt><dd>Select all keys</dd></div>
+          <div><dt><kbd>Del</kbd></dt><dd>Make selected keys transparent</dd></div>
           <div><dt><kbd>0</kbd>–<kbd>7</kbd></dt><dd>Switch layer</dd></div>
-          <div><dt><kbd>Ctrl</kbd><kbd>Z</kbd></dt><dd>Undo</dd></div>
-          <div><dt><kbd>Ctrl</kbd><kbd>⇧</kbd><kbd>Z</kbd></dt><dd>Redo</dd></div>
-          <div><dt><kbd>?</kbd></dt><dd>This dialog</dd></div>
+          <div><dt><kbd>Ctrl</kbd><kbd>Z</kbd> / <kbd>⇧</kbd><kbd>Z</kbd></dt><dd>Undo / redo</dd></div>
+          <div><dt><kbd>?</kbd></dt><dd>This guide</dd></div>
         </dl>
       </section>
-      <section>
-        <h3>Concepts</h3>
-        <dl class="concepts">
-          <div><dt>Layer</dt><dd>An alternative set of meanings for every key, like Shift for the whole keyboard. Layer 0 is the base.</dd></div>
-          <div><dt>Tap / hold</dt><dd>One key, two jobs: tapping types a key, holding acts as a modifier or turns on a layer.</dd></div>
-          <div><dt>Transparent ▽</dt><dd>The key does whatever the layer below does at the same spot.</dd></div>
-          <div><dt>Live sync</dt><dd>With a folder open, every edit is saved to <code>keymap.c</code> at once, and edits made elsewhere show up here.</dd></div>
-        </dl>
-        <h3>About</h3>
-        <p>Only the <code>keymaps[]</code> array is rewritten; macros, LED maps and everything else in <code>keymap.c</code> stay exactly as they were. Nothing is uploaded.</p>
-        <p class="muted">Independent open-source tool. Not affiliated with ZSA.</p>
+      <section class="help-card">
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-zap"/></svg>Saving &amp; flashing</h3>
+        <ul class="help-list">
+          <li><strong>Open folder</strong> keeps <code>keymap.c</code> in live sync: edits save instantly, changes from your editor or scripts show up within a second.</li>
+          <li><strong>Open file…</strong> works in any browser; download <code>keymap.c</code> or a source zip from the menu when done.</li>
+          <li><strong>Flash</strong> compiles in the background after every change and puts the layout on the keyboard over USB.</li>
+        </ul>
       </section>
     </div>
+    <footer class="help-foot">Only the <code>keymaps[]</code> array is rewritten; everything else in <code>keymap.c</code> stays as it was. Nothing is uploaded. Not affiliated with ZSA.</footer>
   </dialog>
 
   <script type="module" src="js/app.js"></script>

@@ -70,6 +70,17 @@ const groups = [
     ],
   },
   {
+    name: "German (QWERTZ)",
+    keys: [
+      ["DE_Z", "Z"], ["DE_Y", "Y"], ["DE_UDIA", "Ü"], ["DE_ODIA", "Ö"], ["DE_ADIA", "Ä"], ["DE_SS", "ß"],
+      ["DE_CIRC", "^"], ["DE_ACUT", "´"], ["DE_GRV", "`"], ["DE_PLUS", "+"], ["DE_HASH", "#"], ["DE_MINS", "-"],
+      ["DE_COMM", ","], ["DE_DOT", "."], ["DE_LABK", "<"], ["DE_RABK", ">"], ["DE_EURO", "€"], ["DE_AT", "@"],
+      ["DE_SECT", "§"], ["DE_DEG", "°"], ["DE_QUES", "?"], ["DE_EXLM", "!"], ["DE_DQUO", "\""], ["DE_AMPR", "&"],
+      ["DE_SLSH", "/"], ["DE_LPRN", "("], ["DE_RPRN", ")"], ["DE_EQL", "="], ["DE_ASTR", "*"], ["DE_LBRC", "["],
+      ["DE_RBRC", "]"], ["DE_LCBR", "{"], ["DE_RCBR", "}"], ["DE_BSLS", "\\"], ["DE_PIPE", "|"], ["DE_TILD", "~"],
+    ],
+  },
+  {
     name: "Keyboard",
     keys: [
       ["QK_BOOT", "Reset"], ["RGB_TOG", "RGB ⏻"], ["RGB_MODE_FORWARD", "RGB mode"], ["RGB_SLD", "RGB solid"],
@@ -122,6 +133,7 @@ const extraSearchWords = {
   KC_SPACE: "spacebar", QK_BOOT: "bootloader flash", KC_AUDIO_VOL_UP: "volume", KC_AUDIO_VOL_DOWN: "volume",
   KC_AUDIO_MUTE: "volume", KC_MEDIA_PLAY_PAUSE: "music", KC_MINUS: "dash hyphen", KC_EQUAL: "equals",
   KC_GRAVE: "backtick", KC_SCLN: "semicolon", KC_QUOTE: "apostrophe", KC_SLASH: "question",
+  DE_UDIA: "umlaut ue german", DE_ODIA: "umlaut oe german", DE_ADIA: "umlaut ae german", DE_SS: "eszett sharp s german", DE_EURO: "euro german",
 };
 
 const aliasesByCode = Object.entries(aliases).reduce((byCode, [alias, code]) => ({ ...byCode, [code]: [...(byCode[code] ?? []), alias] }), {});

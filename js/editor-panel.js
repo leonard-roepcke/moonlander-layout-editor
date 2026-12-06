@@ -4,7 +4,7 @@ import { keyPlaceName } from "./geometry.js";
 import { layerColor } from "./board.js";
 import { layerReferences, layerStats, referenceLabel } from "./layer-info.js";
 import { keycodeFromEvent } from "./key-capture.js";
-import { element, icon, kbd } from "./ui.js";
+import { element, icon } from "./ui.js";
 
 const kindLabels = {
   basic: "Key",
@@ -99,7 +99,7 @@ function modChip(mod, checked, onToggle) {
 
 function modsField(title, mods, onToggle) {
   const rows = modifierRows.map(([side, names]) => element("div", { className: "mod-row" }, [element("span", { className: "mod-side", textContent: side }), ...names.map((mod) => modChip(mod, mods.includes(mod), onToggle))]));
-  return field(title, [...rows, note("QMK can’t mix left and right modifiers in one key; picking one side clears the other.")]);
+  return field(title, rows);
 }
 
 function layerSelect(current, layerCount, onPick, label) {
@@ -220,7 +220,8 @@ function kindField(node, layerCount, emit) {
   const options = Object.entries(kindLabels).map(([kind, label]) => element("option", { value: kind, textContent: label, selected: node.kind === kind }));
   const select = focusable(element("select", { ariaLabel: "Key type" }, options), "kind");
   select.addEventListener("change", () => emit(convert(node, select.value, layerCount)));
-  return field("Type", [select, element("p", { className: "concept" }, [icon("info"), element("span", { textContent: kindConcepts[node.kind] })])]);
+  select.title = kindConcepts[node.kind];
+  return field("Type", [select]);
 }
 
 function rawField(text, onCommit) {
@@ -273,7 +274,7 @@ function quickField(onSet) {
   return field("Clear", [
     element("div", { className: "row" }, [
       quickButton("Transparent", "transparent", "Fall through to the layer below (KC_TRANSPARENT).\nShortcut: Delete", () => onSet("KC_TRANSPARENT")),
-      quickButton("Disabled", "ban", "Do nothing on this layer (KC_NO).", () => onSet("KC_NO")),
+      quickButton("Block", "ban", "Do nothing on this layer (KC_NO).", () => onSet("KC_NO")),
     ]),
   ]);
 }
@@ -310,8 +311,8 @@ function behaviourSentence(node, description, inherited) {
   return node.mods.length ? `Sends ${description.tap} as one shortcut.` : `Types ${description.tap}.`;
 }
 
-function closeButton(onDeselect) {
-  const button = element("button", { type: "button", className: "icon-button", ariaLabel: "Close key editor" }, [icon("x")]);
+function closeButton(onDeselect, label = "Close key editor") {
+  const button = element("button", { type: "button", className: "icon-button", ariaLabel: label }, [icon("x")]);
   button.dataset.tip = "Close (Esc)";
   button.addEventListener("click", onDeselect);
   return button;
@@ -353,40 +354,56 @@ function referenceButton(reference, onSelectKey) {
 }
 
 function reachField(view, actions) {
-  if (view.layer === 0) return field("How it’s reached", [note("The base layer is active whenever no other layer is on.")]);
+  if (view.layer === 0) return null;
   const references = layerReferences(view.keymap, view.layer);
-  if (!references.length) return field("How it’s reached", [element("p", { className: "callout warning" }, [icon("alert"), element("span", { textContent: "No key switches to this layer yet. Give a key the type “Layer switch” or “Tap key / hold layer”." })])]);
-  return field("How it’s reached", [element("div", { className: "references" }, references.map((reference) => referenceButton(reference, actions.onSelectKey)))]);
-}
-
-function legendCap(kind, tap, hold, label) {
-  const cap = element("span", { className: `legend-cap ${kind}`, ariaHidden: "true" }, [element("span", { className: "tap", textContent: tap }), hold ? element("span", { className: "hold", textContent: hold }) : null]);
-  if (kind === "layer") cap.style.setProperty("--target-color", layerColor(2));
-  return element("li", {}, [cap, element("span", { textContent: label })]);
-}
-
-function legendField() {
-  return field("Reading the keys", [
-    element("ul", { className: "legend" }, [
-      legendCap("basic", "A", "", "Types a key"),
-      legendCap("modtap", "A", "⌃", "Tap / hold: tap types, hold is a modifier or layer"),
-      legendCap("layer", "L2", "", "Layer key, coloured like its target layer"),
-      legendCap("transparent", "▽", "", "Transparent: uses the layer below"),
-      legendCap("none", "✕", "", "Disabled"),
-    ]),
-  ]);
-}
-
-function shortcutsField() {
-  const rows = [[kbd("←", "→", "↑", "↓"), "Move between keys"], [kbd("Enter"), "Edit the key"], [kbd("Ctrl", "K"), "Search keys and actions"], [kbd("?"), "All shortcuts"]];
-  return field("Keyboard", [element("ul", { className: "shortcut-list" }, rows.map(([keys, label]) => element("li", {}, [keys, element("span", { textContent: label })])))]);
+  if (!references.length) return field("Reached by", [element("p", { className: "callout warning" }, [icon("alert"), element("span", { textContent: "No key leads here yet" })])]);
+  return field("Reached by", [element("div", { className: "references" }, references.map((reference) => referenceButton(reference, actions.onSelectKey)))]);
 }
 
 function overviewContent(view, actions) {
   const stats = layerStats(view.keymap.layers[view.layer]);
-  const head = element("header", { className: "editor-head overview" }, [element("div", { className: "head-text" }, [element("h2", { id: "editor-title", textContent: view.layer === 0 ? "Base layer" : `Layer ${view.layer}` }), element("p", { className: "meta" }, [layerChip(view.layer), element("span", { textContent: "Select a key to edit it" })])])]);
-  const tiles = element("div", { className: "stats" }, [statTile(stats.assigned, "assigned", "assigned"), statTile(stats.transparent, "transparent", "transparent"), statTile(stats.disabled, "disabled", "none")]);
-  return [head, tiles, reachField(view, actions), legendField(), shortcutsField()];
+  const title = element("h2", { id: "editor-title", textContent: view.layer === 0 ? "Base layer" : `Layer ${view.layer}` });
+  const head = element("header", { className: "editor-head overview" }, [element("div", { className: "head-text" }, [title, element("p", { className: "meta" }, [layerChip(view.layer), element("span", { textContent: `${view.keymap.layers.length} layer${view.keymap.layers.length === 1 ? "" : "s"} in this layout` })])])]);
+  const tiles = element("div", { className: "stats" }, [statTile(stats.assigned, "assigned", "assigned"), statTile(stats.transparent, "transparent", "transparent"), statTile(stats.disabled, "blocked", "none")]);
+  return [head, tiles, reachField(view, actions)].filter(Boolean);
+}
+
+function selectionCaps(view) {
+  const shown = view.selection.slice(0, 18).map((index) => {
+    const description = describeKeycode(view.keymap.layers[view.layer][index]);
+    const cap = element("span", { className: `mini-cap ${description.kind}`, textContent: description.kind === "transparent" ? "▽" : description.tap });
+    cap.title = `${keyPlaceName(index)} · #${index}`;
+    return cap;
+  });
+  const more = view.selection.length > shown.length ? element("span", { className: "mini-more", textContent: `+${view.selection.length - shown.length}` }) : null;
+  return element("div", { className: "mini-caps", ariaHidden: "true" }, [...shown, more]);
+}
+
+function commonCode(view) {
+  const codes = new Set(view.selection.map((index) => view.keymap.layers[view.layer][index]));
+  return codes.size === 1 ? [...codes][0] : "";
+}
+
+function selectionActions(actions) {
+  return field("Set all", [
+    element("div", { className: "row" }, [
+      quickButton("Transparent", "transparent", "Fall through to the layer below (KC_TRANSPARENT).\nShortcut: Delete", () => actions.onChange("KC_TRANSPARENT")),
+      quickButton("Block", "ban", "Do nothing on this layer (KC_NO).", () => actions.onChange("KC_NO")),
+    ]),
+  ]);
+}
+
+function renderSelection(slots, view, actions) {
+  const count = element("h2", { id: "editor-title", textContent: `${view.selection.length} keys selected` });
+  const meta = element("p", { className: "meta" }, [layerChip(view.layer), element("span", { textContent: "Drag one to move the group" })]);
+  const head = element("header", { className: "editor-head" }, [element("div", { className: "head-text" }, [count, meta]), closeButton(actions.onDeselect, "Clear selection")]);
+  slots.top.replaceChildren(head, selectionCaps(view), selectionActions(actions));
+  memory.onPick = (picked) => actions.onChange(picked);
+  memory.onCapture = (picked, mods) => actions.onChange(formatKeycode({ kind: "basic", code: picked, mods }));
+  updatePicker(slots.picker, commonCode(view), view.keymap.customKeycodes);
+  const clear = element("button", { type: "button", className: "quiet clear-selection" }, [icon("x"), "Clear selection"]);
+  clear.addEventListener("click", actions.onDeselect);
+  slots.bottom.replaceChildren(element("div", { className: "field" }, [clear]));
 }
 
 function focusedMarker(container) {
@@ -403,7 +420,8 @@ export function renderEditor(container, view, actions) {
   const marker = focusedMarker(container);
   const slots = ensureSlots(container);
   container.style.setProperty("--layer-color", layerColor(view.layer));
-  if (view.selected !== null) renderSelectedKey(slots, view, actions);
+  if (view.selection?.length > 1) renderSelection(slots, view, actions);
+  else if (view.selected !== null) renderSelectedKey(slots, view, actions);
   else {
     slots.top.replaceChildren(...overviewContent(view, actions));
     slots.picker.replaceChildren();

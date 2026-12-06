@@ -101,8 +101,33 @@ step("drag swaps keys", async (page) => {
   assert.equal(await keyText(page, 17), "W");
 });
 
+async function addPresetLayer(page, preset) {
+  await page.click(".layer-new");
+  await page.waitForSelector("#preset-menu:popover-open");
+  await page.click(`#preset-menu [data-preset="${preset}"]`);
+  assert.equal(await page.locator("#preset-menu:popover-open").count(), 0);
+}
+
+async function readDisk(page) {
+  return page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const file = await (await (await root.getDirectoryHandle("layout")).getDirectoryHandle("zsa_source")).getFileHandle("keymap.c");
+    return (await file.getFile()).text();
+  });
+}
+
+async function selection(page) {
+  return page.evaluate(() => {
+    const { selected, selection: chosen } = window.layoutEditor.state;
+    return chosen.length ? chosen : selected === null ? [] : [selected];
+  });
+}
+
 step("the + card adds a layer, the layer menu deletes it", async (page) => {
   await page.click(".layer-new");
+  await page.waitForSelector("#preset-menu:popover-open");
+  assert.equal(await page.locator("#preset-menu .preset-option").count(), 4, "transparent, blocked, QWERTZ and copy");
+  await page.click('#preset-menu [data-preset="transparent"]');
   assert.equal(await page.locator(".layer-tab").count(), 4);
   assert.equal(await page.evaluate(() => window.layoutEditor.state.layer), 3, "new layer is opened");
   assert.equal(await page.evaluate(() => window.layoutEditor.state.keymap.layers[3].every((code) => code === "KC_TRANSPARENT")), true);
@@ -203,6 +228,24 @@ step("simultaneous disk and UI edits are both kept", async (page) => {
   assert.match(written, /KC_F14,\s+KC_J,/, "UI edit lost");
   assert.equal(await keyText(page, 17), "F14");
   assert.equal(await keyText(page, 18), "J");
+});
+
+step("New layout replaces the live folder's keymap.c and undo restores it", async (page) => {
+  const before = await readDisk(page);
+  await openSettings(page);
+  await page.click("#new-layout");
+  await page.waitForSelector("#confirm[open]");
+  assert.match(await page.locator("#confirm").textContent(), /layout/);
+  await page.click('#confirm [data-choice="confirm"]');
+  await page.waitForFunction(() => window.layoutEditor.state.keymap.layers.length === 1);
+  await page.waitForTimeout(300);
+  const written = await readDisk(page);
+  assert.match(written, /DE_Z/);
+  assert.match(written, /#include "keymap_german\.h"/);
+  await page.keyboard.press("Control+z");
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator(".layer-tab").count(), 3);
+  assert.equal(await readDisk(page), before);
 });
 
 step("external edit on another layer keeps the view, undo keeps external edits", async (page) => {
@@ -398,6 +441,127 @@ step("Flash button shows the background build state", async (page) => {
   await page.click("#flash [data-close]");
   await loadDemoKeymap(page);
   await page.waitForSelector('#open-flash[data-build="ready"]', { timeout: 6000 });
+});
+
+step("menu is a hamburger; New layout starts a QWERTZ layout, cancel keeps the current one", async (page) => {
+  await loadDemoKeymap(page);
+  assert.equal(await page.locator("#settings-button use").getAttribute("href"), "#i-menu");
+  await openSettings(page);
+  await page.click("#new-layout");
+  await page.click('#confirm [data-choice="cancel"]');
+  assert.equal(await page.locator(".layer-tab").count(), 3, "cancel keeps the layout");
+  await openSettings(page);
+  await page.click("#new-layout");
+  await page.click('#confirm [data-choice="confirm"]');
+  await page.waitForFunction(() => window.layoutEditor.state.keymap.layers.length === 1);
+  const fresh = await page.evaluate(() => window.layoutEditor.state.keymap);
+  assert.equal(fresh.layers[0][22], "DE_Z");
+  assert.equal(fresh.layers[0][43], "DE_Y");
+  assert.match(fresh.source, /keymap_german\.h/);
+  assert.equal(await keyText(page, 27), "Ü");
+  await page.keyboard.press("Control+z");
+  assert.equal(await page.locator(".layer-tab").count(), 3, "undo restores the previous layout");
+});
+
+step("How to use lives in the menu; the main screen has no instructions", async (page) => {
+  assert.equal(await page.locator(".board-hint").count(), 0);
+  const panel = await page.locator("#editor").textContent();
+  assert.doesNotMatch(panel, /Reading the keys|How it.s reached|Select a key/);
+  await openSettings(page);
+  await page.click("#how-to-use");
+  await page.waitForSelector("#help[open]");
+  const guide = await page.locator("#help").textContent();
+  for (const topic of ["Editing keys", "Selecting several keys", "Layers", "Reading the keys", "Keyboard shortcuts"]) assert.match(guide, new RegExp(topic));
+  await page.keyboard.press("Escape");
+});
+
+step("layer presets: blocked, QWERTZ and copy of the current layer", async (page) => {
+  await loadDemoKeymap(page);
+  await addPresetLayer(page, "blocked");
+  assert.equal(await page.evaluate(() => window.layoutEditor.state.keymap.layers[3].every((code) => code === "KC_NO")), true);
+  await addPresetLayer(page, "qwertz");
+  const german = await page.evaluate(() => window.layoutEditor.state.keymap);
+  assert.equal(german.layers[4][22], "DE_Z");
+  assert.match(german.source, /#include QMK_KEYBOARD_H\n#include "keymap_german\.h"/);
+  await page.keyboard.press("1");
+  await addPresetLayer(page, "copy");
+  const copied = await page.evaluate(() => window.layoutEditor.state.keymap.layers);
+  assert.deepEqual(copied[5], copied[1]);
+  assert.equal(await page.evaluate(() => window.layoutEditor.state.layer), 5);
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Control+z");
+  assert.equal(await page.locator(".layer-tab").count(), 3);
+});
+
+step("shift/ctrl-click, Ctrl+A and Esc build and clear a multi-selection", async (page) => {
+  await loadDemoKeymap(page);
+  await page.keyboard.press("0");
+  await page.click('.key[data-index="15"]');
+  await page.click('.key[data-index="16"]', { modifiers: ["Shift"] });
+  await page.click('.key[data-index="17"]', { modifiers: ["Control"] });
+  assert.deepEqual(await selection(page), [15, 16, 17]);
+  assert.equal(await page.locator(".key.selected").count(), 3);
+  assert.match(await page.locator("#editor h2").textContent(), /3 keys selected/);
+  await page.click('.key[data-index="16"]', { modifiers: ["Shift"] });
+  assert.deepEqual(await selection(page), [15, 17]);
+  await page.keyboard.press("Control+a");
+  assert.equal((await selection(page)).length, 72);
+  await page.keyboard.press("Escape");
+  assert.deepEqual(await selection(page), []);
+});
+
+step("dragging on empty board space draws a selection box", async (page) => {
+  const wrap = await page.locator(".board-wrap").boundingBox();
+  const target = await page.locator('.key[data-index="16"]').boundingBox();
+  await page.mouse.move(wrap.x + 3, wrap.y + 3);
+  await page.mouse.down();
+  await page.mouse.move(wrap.x + 40, wrap.y + 40, { steps: 3 });
+  await page.waitForSelector(".marquee");
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 5 });
+  await page.mouse.up();
+  const chosen = await selection(page);
+  for (const index of [0, 1, 14, 15, 16]) assert.ok(chosen.includes(index), `key ${index} in ${chosen}`);
+  for (const index of [17, 30, 60]) assert.equal(chosen.includes(index), false, `key ${index} not selected`);
+  assert.equal(await page.locator(".marquee").count(), 0);
+  await page.mouse.click(wrap.x + 3, wrap.y + 3);
+  assert.deepEqual(await selection(page), [], "clicking empty space clears the selection");
+});
+
+step("Delete on a multi-selection clears all keys in one undo step, assign sets them all", async (page) => {
+  await page.click('.key[data-index="15"]');
+  await page.click('.key[data-index="16"]', { modifiers: ["Shift"] });
+  await page.click('.key[data-index="29"]', { modifiers: ["Shift"] });
+  await page.keyboard.press("Delete");
+  const cleared = await page.evaluate(() => window.layoutEditor.state.keymap.layers[0]);
+  assert.deepEqual([cleared[15], cleared[16], cleared[29]], ["KC_TRANSPARENT", "KC_TRANSPARENT", "KC_TRANSPARENT"]);
+  await page.keyboard.press("Control+z");
+  assert.equal(await keyText(page, 15), "Q");
+  assert.equal(await keyText(page, 16), "W");
+  await page.click('#editor .picker button[title="KC_X"]');
+  const assigned = await page.evaluate(() => window.layoutEditor.state.keymap.layers[0]);
+  assert.deepEqual([assigned[15], assigned[16], assigned[29]], ["KC_X", "KC_X", "KC_X"]);
+  await page.click("#editor .quiet >> text=Block");
+  assert.equal(await page.evaluate(() => window.layoutEditor.state.keymap.layers[0][16]), "KC_NO");
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  assert.equal(await keyText(page, 29), "A");
+});
+
+step("dragging a selected key moves the whole group, displaced keys fill the gap", async (page) => {
+  await loadDemoKeymap(page);
+  await page.click('.key[data-index="15"]');
+  await page.click('.key[data-index="16"]', { modifiers: ["Shift"] });
+  await page.dragAndDrop('.key[data-index="15"]', '.key[data-index="16"]');
+  assert.deepEqual([await keyText(page, 15), await keyText(page, 16), await keyText(page, 17)], ["E", "Q", "W"]);
+  assert.deepEqual(await selection(page), [16, 17], "the selection follows the keys");
+  await page.keyboard.press("Control+z");
+  assert.deepEqual([await keyText(page, 15), await keyText(page, 16), await keyText(page, 17)], ["Q", "W", "E"]);
+  await page.keyboard.press("Escape");
+  await page.click('.key[data-index="12"]');
+  await page.click('.key[data-index="13"]', { modifiers: ["Shift"] });
+  await page.dragAndDrop('.key[data-index="12"]', '.key[data-index="13"]');
+  await page.waitForSelector(".toast >> text=Can't move the selection");
+  assert.equal(await keyText(page, 12), "0", "refused move changes nothing");
+  await page.keyboard.press("Escape");
 });
 
 step("theme toggle switches theme and remembers it", async (page) => {

@@ -1,12 +1,14 @@
 import { keyPlaceName, layouts, neighborKey } from "./geometry.js";
 import { describeCached as describeKeycode } from "./describe.js";
 import { caseMarkup } from "./board-svg.js";
+import { keysInRect } from "./selection.js";
 
 const dragType = "application/x-moonlander-key";
 const minSplitUnit = 42;
 const maxUnit = 88;
 const boardBottomSpace = 44;
 const handlersByBoard = new WeakMap();
+const marqueeThreshold = 4;
 
 export const layerColors = ["#7c9cff", "#5fd4a0", "#ff9b6b", "#c58cff", "#46d3e6", "#f5c55f", "#ff7a9a", "#a3e36b"];
 
@@ -106,8 +108,8 @@ function keyElement(index) {
   return element;
 }
 
-function updateState(element, index, view, focusIndex) {
-  const selected = index === view.selected;
+function updateState(element, index, view, focusIndex, chosen) {
+  const selected = index === view.selected || chosen.has(index);
   element.className = `key ${element.dataset.kind}${layouts.split.keys[index].thumb ? " thumb" : ""}${selected ? " selected" : ""}${element.classList.contains("flash") ? " flash" : ""}`;
   element.setAttribute("aria-pressed", String(selected));
   element.tabIndex = index === focusIndex ? 0 : -1;
@@ -166,16 +168,73 @@ function onKeyDown(event, container, handlers) {
   }
 }
 
+function additive(event) {
+  return event.shiftKey || event.ctrlKey || event.metaKey;
+}
+
+function relativeRect(wrap, start, end) {
+  const origin = wrap.getBoundingClientRect();
+  return { left: Math.min(start.x, end.x) - origin.left, top: Math.min(start.y, end.y) - origin.top, width: Math.abs(end.x - start.x), height: Math.abs(end.y - start.y) };
+}
+
+function hitKeys(container, start, end) {
+  const rect = { left: Math.min(start.x, end.x), right: Math.max(start.x, end.x), top: Math.min(start.y, end.y), bottom: Math.max(start.y, end.y) };
+  return keysInRect([...container.querySelectorAll(".key")].map((key) => key.getBoundingClientRect()), rect);
+}
+
+function drawMarquee(container, box, start, end) {
+  const rect = relativeRect(container.parentElement, start, end);
+  Object.assign(box.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+  const hits = new Set(hitKeys(container, start, end));
+  container.querySelectorAll(".key").forEach((key, index) => key.classList.toggle("marquee-hit", hits.has(index)));
+}
+
+function finishMarquee(container, box, drag, event) {
+  box.remove();
+  container.querySelectorAll(".marquee-hit").forEach((key) => key.classList.remove("marquee-hit"));
+  const end = { x: event.clientX, y: event.clientY };
+  const moved = Math.hypot(end.x - drag.start.x, end.y - drag.start.y) >= marqueeThreshold;
+  handlersByBoard.get(container).onSelectArea(moved ? hitKeys(container, drag.start, end) : [], drag.additive);
+}
+
+function startMarquee(container, event) {
+  if (event.button !== 0 || boardKey(event) || event.target.closest?.("button, a, input")) return;
+  const wrap = container.parentElement;
+  const drag = { start: { x: event.clientX, y: event.clientY }, additive: additive(event) };
+  const box = document.createElement("div");
+  box.className = "marquee";
+  wrap.setPointerCapture(event.pointerId);
+  const onMove = (moveEvent) => {
+    if (!box.isConnected) wrap.append(box);
+    drawMarquee(container, box, drag.start, { x: moveEvent.clientX, y: moveEvent.clientY });
+  };
+  const onUp = (upEvent) => {
+    wrap.removeEventListener("pointermove", onMove);
+    wrap.removeEventListener("pointerup", onUp);
+    wrap.removeEventListener("pointercancel", onUp);
+    finishMarquee(container, box, drag, upEvent);
+  };
+  wrap.addEventListener("pointermove", onMove);
+  wrap.addEventListener("pointerup", onUp);
+  wrap.addEventListener("pointercancel", onUp);
+}
+
+function markDragging(container, source) {
+  const group = source.classList.contains("selected") && container.querySelectorAll(".key.selected").length > 1 ? container.querySelectorAll(".key.selected") : [source];
+  group.forEach((key) => key.classList.add("dragging"));
+}
+
 function bindEvents(container) {
   const handlers = () => handlersByBoard.get(container);
-  container.addEventListener("click", (event) => boardKey(event) && handlers().onSelect(Number(boardKey(event).dataset.index)));
+  container.parentElement.addEventListener("pointerdown", (event) => startMarquee(container, event));
+  container.addEventListener("click", (event) => boardKey(event) && handlers().onSelect(Number(boardKey(event).dataset.index), additive(event)));
   container.addEventListener("dblclick", (event) => boardKey(event) && handlers().onActivate(Number(boardKey(event).dataset.index)));
   container.addEventListener("keydown", (event) => onKeyDown(event, container, handlers));
   container.addEventListener("animationend", (event) => event.target.classList?.remove("flash"));
   container.addEventListener("dragstart", (event) => {
     event.dataTransfer.setData(dragType, boardKey(event)?.dataset.index ?? "");
     event.dataTransfer.effectAllowed = "move";
-    boardKey(event)?.classList.add("dragging");
+    if (boardKey(event)) markDragging(container, boardKey(event));
   });
   container.addEventListener("dragend", () => container.querySelectorAll(".dragging, .drop-target").forEach((key) => key.classList.remove("dragging", "drop-target")));
   container.addEventListener("dragover", (event) => {
@@ -198,10 +257,12 @@ export function renderBoard(container, view, handlers) {
   container.style.height = `${layout.size.height * unit}px`;
   ensureCase(container, layout);
   const focusIndex = view.selected ?? view.cursor ?? 0;
+  const chosen = new Set(view.selection ?? []);
+  container.classList.toggle("multi", chosen.size > 1);
   ensureKeys(container).forEach((element, index) => {
     fillKey(element, view.keymap, view.layer, index);
     placeKey(element, layout.keys[index]);
-    updateState(element, index, view, focusIndex);
+    updateState(element, index, view, focusIndex, chosen);
     if (view.flashKeys.has(index)) restartFlash(element);
   });
 }

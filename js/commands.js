@@ -3,9 +3,11 @@ import { keyGroups, searchText } from "./keycodes.js";
 import { keyPlaceName } from "./geometry.js";
 import { layerColor } from "./board.js";
 import { layerReferences, referenceLabel } from "./layer-info.js";
+import { layerPresets } from "./presets.js";
 
 function fileCommands(state, actions) {
   return [
+    { group: "File", title: "New layout", icon: "file-plus", keywords: "fresh empty start qwertz create", run: actions.newLayout, featured: true },
     { group: "File", title: "Open folder (live sync)", icon: "folder", keywords: "sync disk directory", run: actions.openFolder, featured: true, hidden: !actions.folderSyncSupported },
     { group: "File", title: "Open file…", icon: "file", keywords: "zip keymap.c import load", run: actions.openFile, featured: true },
     { group: "File", title: "Load demo layout", icon: "sparkles", keywords: "example sample try", run: actions.loadDemo, featured: !state.keymap },
@@ -19,7 +21,8 @@ function editCommands(state, actions) {
   return [
     { group: "Edit", title: "Undo", icon: "undo", shortcut: ["Ctrl", "Z"], run: actions.undo, hidden: !state.history.length, featured: true },
     { group: "Edit", title: "Redo", icon: "redo", shortcut: ["Ctrl", "⇧", "Z"], run: actions.redo, hidden: !state.future.length },
-    { group: "Edit", title: "Add layer", icon: "plus", keywords: "new layer", run: actions.addLayer },
+    ...layerPresets.map((preset) => ({ group: "Edit", title: `Add layer: ${preset.title}`, hint: preset.hint, icon: "plus", keywords: "new layer preset", run: () => actions.addLayer(preset.id) })),
+    { group: "Edit", title: "Select all keys", icon: "keyboard", shortcut: ["Ctrl", "A"], keywords: "selection everything", run: actions.selectAll },
     { group: "Edit", title: `Delete layer ${state.layer}`, icon: "trash", keywords: "remove delete layer current", hint: "Asks first and lists keys that lead to it", run: () => actions.deleteLayer(state.layer), hidden: state.keymap.layers.length <= 1 },
   ];
 }
