@@ -86,10 +86,10 @@ export async function connectFolder(directory, onExternalChange) {
     setTimeout(poll, pollInterval);
   }
 
-  async function write(text) {
+  async function write(text, expected) {
     writing = writing.catch(() => undefined).then(async () => {
       const onDisk = await (await found.handle.getFile()).text();
-      if (onDisk !== lastSeen.text) {
+      if (onDisk !== expected) {
         const file = await found.handle.getFile();
         lastSeen = { modified: file.lastModified, size: file.size, text: onDisk };
         return { conflict: onDisk };

@@ -5,7 +5,7 @@ import { connectFolder, folderSyncSupported, hasPermission, rememberFolder, reme
 import { readZip, writeZip } from "./zip.js";
 
 const byId = (id) => document.getElementById(id);
-const state = { keymap: null, layer: 0, selected: null, history: [], future: [], connection: null, origin: null, flashKeys: new Set(), changedLayers: new Set() };
+const state = { keymap: null, layer: 0, selected: null, history: [], future: [], connection: null, origin: null, flashKeys: new Set(), changedLayers: new Set(), diskText: "", expectedDisk: "" };
 const historyLimit = 200;
 
 function setStatus(html, isError = false) {
@@ -90,6 +90,8 @@ function mergedOnto(diskKeymap, base, edited) {
 }
 
 async function resolveConflict(diskText, base) {
+  state.diskText = diskText;
+  state.expectedDisk = diskText;
   let diskKeymap;
   try {
     diskKeymap = parseKeymap(diskText);
@@ -116,8 +118,11 @@ async function persist(base) {
     return;
   }
   try {
-    const result = await state.connection.write(text);
+    const expected = state.expectedDisk;
+    state.expectedDisk = text;
+    const result = await state.connection.write(text, expected);
     if (result?.conflict !== undefined) return resolveConflict(result.conflict, base);
+    state.diskText = text;
     setStatus(`${originStatus()} · saved ${new Date().toLocaleTimeString()}`);
   } catch (error) {
     setStatus(`Could not write keymap.c: ${escapeHtml(error.message)}`, true);
@@ -177,6 +182,8 @@ function loadKeymap(text, origin) {
   state.layer = 0;
   state.selected = null;
   state.changedLayers = new Set();
+  state.diskText = text;
+  state.expectedDisk = text;
   setStatus(originStatus());
   if (!state.connection) localStorage.setItem("lastKeymap", text);
   render();
@@ -190,6 +197,9 @@ function applyExternalChange(text, error) {
   } catch (parseError) {
     return setStatus(`keymap.c changed on disk but could not be read: ${escapeHtml(parseError.message)} (waiting for a valid version)`, true);
   }
+  next = keepLocalEdits(next);
+  state.diskText = text;
+  state.expectedDisk = text;
   const changes = changedKeys(state.keymap, next);
   const layerDelta = next.layers.length - state.keymap.layers.length;
   state.keymap = next;
@@ -199,6 +209,14 @@ function applyExternalChange(text, error) {
   setStatus(`${originStatus()} · reloaded from disk ${new Date().toLocaleTimeString()}`);
   toast(externalSummary(changes, layerDelta));
   render();
+}
+
+function keepLocalEdits(diskKeymap) {
+  try {
+    return mergedOnto(diskKeymap, parseKeymap(state.diskText), state.keymap) ?? diskKeymap;
+  } catch {
+    return diskKeymap;
+  }
 }
 
 function externalSummary(changes, layerDelta) {
