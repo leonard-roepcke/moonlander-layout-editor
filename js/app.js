@@ -1,4 +1,9 @@
-import { focusKey, layerColor, renderBoard } from "./board.js";
+import { focusKey, layerColor, paintRipple, previewLeds, renderBoard } from "./board.js";
+import { allLayerKeyColors, clearedColors, filledColors, hsvToHex, isOff, layerColorCases, layerKeyColors, litCount, withKeymapLayerColors } from "./colors.js";
+import { currentPaintColor, pickColorFromKey, renderColorsPanel } from "./colors-panel.js";
+import { lightingSettings, parseKeymapLighting, withKeymapLighting, withLightingConfig } from "./lighting.js";
+import { createLightingDialog } from "./lighting-dialog.js";
+import { createRipplePlayer } from "./lighting-preview.js";
 import { createFlashDialog } from "./flash-dialog.js";
 import { createAutoBuilder } from "./autobuild.js";
 import { focusEditor, renderEditor } from "./editor-panel.js";
@@ -18,7 +23,7 @@ import { element, icon, installTooltips, toast as showToast } from "./ui.js";
 import { renderHero } from "./welcome.js";
 
 const byId = (id) => document.getElementById(id);
-const state = { keymap: null, layer: 0, selected: null, selection: [], cursor: 0, history: [], future: [], connection: null, origin: null, flashKeys: new Set(), changedLayers: new Set(), diskText: "", expectedDisk: "" };
+const state = { keymap: null, mode: "keys", eyedropper: false, layer: 0, selected: null, selection: [], cursor: 0, history: [], future: [], connection: null, origin: null, flashKeys: new Set(), changedLayers: new Set(), diskText: "", expectedDisk: "" };
 const historyLimit = 200;
 
 function clearError() {
@@ -56,18 +61,49 @@ function renderChrome() {
   byId("undo").disabled = state.history.length === 0;
   byId("redo").disabled = state.future.length === 0;
   byId("download-c").disabled = false;
+  byId("open-lighting").disabled = false;
   byId("download-zip").disabled = false;
   document.documentElement.style.setProperty("--layer-color", layerColor(state.layer));
   byId("board-layer-name").textContent = `Layer ${state.layer}`;
   byId("board-layer-sub").hidden = state.layer !== 0;
+  document.querySelectorAll("#mode-toggle [data-mode]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.mode === state.mode)));
+  document.body.dataset.mode = state.mode;
+  document.body.dataset.eyedropper = String(state.eyedropper);
+}
+
+function currentColors() {
+  return layerKeyColors(state.keymap.source, state.layer);
+}
+
+function colorsView(colors) {
+  const { keymap, layer, selection, selected, eyedropper } = state;
+  return { keymap, layer, selection, selected, eyedropper, colors, allColors: allLayerKeyColors(keymap.source, keymap.layers.length), lighting: keymapLighting() };
+}
+
+function colorActions() {
+  return {
+    onColors: paintColors,
+    onPreview: (indices, color) => previewLeds(byId("board"), indices, color),
+    onEyedropper: (active) => ((state.eyedropper = active), render()),
+    onOpenLighting: showLighting,
+    onDeselect: deselect,
+    onRefresh: render,
+    onNotice: (text) => toast(text, "info"),
+  };
+}
+
+function renderSidePanel(colors) {
+  if (state.mode === "colors") return renderColorsPanel(byId("editor"), colorsView(colors), colorActions());
+  renderEditor(byId("editor"), state, { onChange: setSelectedKey, onDeselect: deselect, onGoToLayer: switchLayer, onSelectKey: jumpToKey });
 }
 
 function render() {
   if (!state.keymap) return;
   renderChrome();
   renderLayers(byId("layers"), state, { onSwitch: switchLayer, onAdd: addLayer, onDelete: deleteLayer, onHighlight: highlightLayer });
-  renderBoard(byId("board"), state, { onSelect: selectKey, onSelectArea: selectArea, onSwap: swapKeys, onNavigate: navigateTo, onActivate: activateKey });
-  renderEditor(byId("editor"), state, { onChange: setSelectedKey, onDeselect: deselect, onGoToLayer: switchLayer, onSelectKey: jumpToKey });
+  const colors = state.mode === "colors" ? currentColors() : null;
+  renderBoard(byId("board"), { ...state, colors }, { onSelect: boardSelect, onSelectArea: selectArea, onSwap: swapKeys, onNavigate: navigateTo, onActivate: boardActivate });
+  renderSidePanel(colors);
   state.flashKeys = new Set();
   scheduleBuild();
 }
@@ -84,12 +120,84 @@ function switchLayer(index) {
   render();
 }
 
+function withCopiedColors(keymap, from, to) {
+  const colors = layerKeyColors(keymap.source, from);
+  if (!litCount(colors)) return keymap;
+  try {
+    return withKeymapLayerColors(keymap, to, colors);
+  } catch {
+    return keymap;
+  }
+}
+
 function addLayer(preset = "transparent") {
   if (state.keymap.layers.length >= MAX_LAYERS) return toast(`A layout can have at most ${MAX_LAYERS} layers here`, "info");
   state.selection = [];
   state.selected = null;
-  commit(withPresetLayer(state.keymap, presetKeys(preset, state.keymap.layers[state.layer])), state.keymap.layers.length);
+  const added = withPresetLayer(state.keymap, presetKeys(preset, state.keymap.layers[state.layer]));
+  const index = state.keymap.layers.length;
+  commit(preset === "copy" ? withCopiedColors(added, state.layer, index) : added, index);
 }
+
+function paintColors(colors, indices = []) {
+  let next;
+  try {
+    next = withKeymapLayerColors(state.keymap, state.layer, colors);
+  } catch (error) {
+    return toast(error.message, "warning");
+  }
+  if (next === state.keymap) return render();
+  state.flashKeys = new Set(indices.length <= 12 ? indices : []);
+  commit(next);
+}
+
+function pickFromKey(index) {
+  const color = currentColors()[index];
+  pickColorFromKey(color);
+  state.eyedropper = false;
+  toast(isOff(color) ? "That key has no color" : `Picked ${hsvToHex(color)}`, "info");
+  render();
+}
+
+function paintKey(index) {
+  state.selection = [];
+  state.selected = index;
+  state.cursor = index;
+  paintColors(filledColors(currentColors(), [index], currentPaintColor()), [index]);
+}
+
+function boardSelect(index, additive = false) {
+  if (state.mode !== "colors") return selectKey(index, additive);
+  ripplePlayer.hit(index);
+  if (state.eyedropper) return pickFromKey(index);
+  if (additive) return selectKey(index, true);
+  paintKey(index);
+}
+
+function boardActivate(index) {
+  if (state.mode === "colors") return boardSelect(index);
+  activateKey(index);
+}
+
+function setMode(mode) {
+  if (!state.keymap || state.mode === mode) return;
+  state.mode = mode;
+  state.eyedropper = false;
+  render();
+}
+
+function toggleMode() {
+  setMode(state.mode === "colors" ? "keys" : "colors");
+}
+
+let cachedLighting = { source: null, settings: null };
+
+function keymapLighting() {
+  if (cachedLighting.source !== state.keymap.source) cachedLighting = { source: state.keymap.source, settings: parseKeymapLighting(state.keymap.source) };
+  return cachedLighting.settings;
+}
+
+const ripplePlayer = createRipplePlayer({ getRipple: () => keymapLighting().ripple, getLayerColors: currentColors, paint: (entries) => paintRipple(byId("board"), entries) });
 
 function navigateTo(index) {
   state.selection = [];
@@ -265,7 +373,7 @@ function travel(from, to) {
   const entry = state[from].at(-1);
   const [source, target] = from === "history" ? [entry.after, entry.before] : [entry.before, entry.after];
   const base = state.keymap;
-  const next = mergedOnto(state.keymap, source, target) ?? target;
+  const next = state.keymap === source ? target : mergedOnto(state.keymap, source, target) ?? target;
   const changes = changedKeys(base, next);
   state[from] = state[from].slice(0, -1);
   state[to] = [...state[to], entry];
@@ -450,6 +558,8 @@ function paletteActions() {
     toggleTheme: () => toast(`${toggleTheme() === "light" ? "Light" : "Dark"} theme`, "info"),
     showHelp,
     showFlash,
+    showLighting,
+    toggleMode,
     switchLayer,
     selectKey: jumpToKey,
     assign: setSelectedKey,
@@ -491,6 +601,59 @@ function showFlash() {
   flashDialog.open();
 }
 
+function siblingPath(name) {
+  return state.origin?.keymapPath ? state.origin.keymapPath.replace(/keymap\.c$/, name) : name;
+}
+
+async function readConfig() {
+  if (state.connection) return { path: "config.h", text: (await state.connection.readSibling("config.h")) ?? "" };
+  const files = state.origin?.files ?? new Map();
+  const path = [...files.keys()].find((name) => name.split("/").at(-1) === "config.h") ?? siblingPath("config.h");
+  const content = files.get(path) ?? "";
+  return { path, text: typeof content === "string" ? content : new TextDecoder().decode(content) };
+}
+
+async function writeConfig(config, text) {
+  if (text === config.text) return;
+  if (!state.connection) {
+    state.origin.files ??= new Map();
+    state.origin.files.set(config.path, text);
+    return;
+  }
+  const result = await state.connection.writeSibling("config.h", text, config.text);
+  if (result?.conflict !== undefined) throw new Error("config.h changed on disk while the lighting dialog was open. Open Lighting again to see the new values.");
+}
+
+async function saveLighting(settings) {
+  let source;
+  try {
+    source = withKeymapLighting(state.keymap.source, settings);
+    const config = await readConfig();
+    await writeConfig(config, withLightingConfig(config.text, settings));
+  } catch (error) {
+    toast(error.message, "warning");
+    return false;
+  }
+  if (source !== state.keymap.source) commit({ ...state.keymap, source });
+  else render();
+  autoBuilder.schedule();
+  toast("Lighting saved · firmware rebuilds in the background", "success");
+  return true;
+}
+
+let lightingDialog = null;
+
+function showLighting() {
+  if (!state.keymap) return;
+  lightingDialog ??= createLightingDialog({
+    dialog: byId("lighting"),
+    getPreview: () => ({ layerColors: currentColors(), layerHasCase: layerColorCases(state.keymap.source).includes(state.layer) }),
+    loadSettings: async () => lightingSettings((await readConfig()).text, state.keymap.source),
+    save: saveLighting,
+  });
+  lightingDialog.open();
+}
+
 function showHelp() {
   if (!byId("help").open) byId("help").showModal();
 }
@@ -507,6 +670,7 @@ function handleEscape(event) {
 function clearSelectedKey(event) {
   if (!currentSelection().length || !state.keymap) return;
   event.preventDefault();
+  if (state.mode === "colors") return paintColors(clearedColors(currentColors(), currentSelection()), currentSelection());
   setSelectedKey("KC_TRANSPARENT");
 }
 
@@ -538,6 +702,7 @@ function handleShortcut(event) {
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === "?") showHelp();
+  if (event.key.toLowerCase() === "c" && state.keymap) toggleMode();
   if (event.key === "Delete" || (event.key === "Backspace" && event.target.matches(".key"))) clearSelectedKey(event);
   if (/^[0-7]$/.test(event.key) && state.keymap && Number(event.key) < state.keymap.layers.length) switchLayer(Number(event.key));
 }
@@ -576,6 +741,7 @@ function bindSettingsMenu() {
   byId("download-c").addEventListener("click", closeSettingsAfter(downloadKeymap));
   byId("download-zip").addEventListener("click", closeSettingsAfter(downloadZip));
   byId("theme-toggle").addEventListener("click", toggleTheme);
+  byId("open-lighting").addEventListener("click", closeSettingsAfter(showLighting));
   document.querySelectorAll("[data-open-help]").forEach((button) => button.addEventListener("click", closeSettingsAfter(showHelp)));
 }
 
@@ -586,6 +752,7 @@ function bindControls() {
   byId("undo").addEventListener("click", () => travel("history", "future"));
   byId("redo").addEventListener("click", () => travel("future", "history"));
   byId("open-flash").addEventListener("click", showFlash);
+  document.querySelectorAll("#mode-toggle [data-mode]").forEach((button) => button.addEventListener("click", () => setMode(button.dataset.mode)));
   document.querySelectorAll("dialog [data-close]").forEach((button) => button.addEventListener("click", () => button.closest("dialog").close()));
   byId("help").addEventListener("click", (event) => event.target === byId("help") && byId("help").close());
   document.addEventListener("keydown", handleShortcut);

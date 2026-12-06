@@ -27,8 +27,10 @@ function editCommands(state, actions) {
   ];
 }
 
-function viewCommands(actions) {
+function viewCommands(state, actions) {
   return [
+    { group: "View", title: state.mode === "colors" ? "Edit keys" : "Paint key colors", icon: state.mode === "colors" ? "keyboard" : "palette", keywords: "colors lights led rgb mode paint", shortcut: ["C"], run: actions.toggleMode, hidden: !state.keymap, featured: true },
+    { group: "Keyboard", title: "Lighting…", icon: "sun", keywords: "rgb effect ripple brightness led timeout", run: actions.showLighting, hidden: !state.keymap },
     { group: "View", title: "Toggle light / dark theme", icon: "contrast", keywords: "appearance mode colors", run: actions.toggleTheme, featured: true },
     { group: "Help", title: "Keyboard shortcuts & about", icon: "help", keywords: "help keys ?", shortcut: ["?"], run: actions.showHelp, featured: true },
     { group: "Keyboard", title: "Flash keyboard", icon: "zap", keywords: "firmware usb bin keymapp", run: actions.showFlash },
@@ -76,5 +78,5 @@ function assignCommands(state, actions) {
 }
 
 export function buildCommands(state, actions) {
-  return [...layerCommands(state, actions), ...fileCommands(state, actions), ...editCommands(state, actions), ...viewCommands(actions), ...keyCommands(state, actions), ...assignCommands(state, actions)].filter((command) => !command.hidden);
+  return [...layerCommands(state, actions), ...fileCommands(state, actions), ...editCommands(state, actions), ...viewCommands(state, actions), ...keyCommands(state, actions), ...assignCommands(state, actions)].filter((command) => !command.hidden);
 }

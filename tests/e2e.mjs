@@ -2,6 +2,8 @@ import { chromium } from "playwright-core";
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
+import { defaultTypeColors, hexToHsv, hsvToHex } from "../js/colors.js";
+import { layerColors } from "../js/board.js";
 
 const port = 8765 + Math.floor(Math.random() * 1000);
 const root = new URL("..", import.meta.url).pathname;
@@ -562,6 +564,147 @@ step("dragging a selected key moves the whole group, displaced keys fill the gap
   await page.waitForSelector(".toast >> text=Can't move the selection");
   assert.equal(await keyText(page, 12), "0", "refused move changes nothing");
   await page.keyboard.press("Escape");
+});
+
+async function ledOf(page, index) {
+  return page.evaluate((key) => document.querySelector(`.key[data-index="${key}"]`).style.getPropertyValue("--led"), index);
+}
+
+async function litCount(page) {
+  return page.locator(".board.colors .key.lit").count();
+}
+
+async function pickSwatch(page, color) {
+  await page.click(`.swatches:not(.used) .swatch[data-color="${color}"]`);
+}
+
+step("Colors mode paints keys, multi-selection and eyedropper; undo and redo restore", async (page) => {
+  await loadDemoKeymap(page);
+  await page.click('#mode-toggle [data-mode="colors"]');
+  await page.waitForSelector("#editor .colors-panel");
+  assert.equal(await litCount(page), 0, "the demo has no colors yet");
+  await pickSwatch(page, "0,255,255");
+  await page.click('.key[data-index="15"]');
+  await page.click('.key[data-index="16"]');
+  assert.equal(await litCount(page), 2);
+  assert.equal(await ledOf(page, 15), "#ff0000");
+  const source = await page.evaluate(() => window.layoutEditor.state.keymap.source);
+  assert.match(source, /ledmap\[\]\[RGB_MATRIX_LED_COUNT\]\[3\]/);
+  assert.match(source, /case 0:\s+set_layer_color\(0\);/);
+  assert.equal(await keyText(page, 15), "Q", "painting keeps the keys");
+  await page.keyboard.press("Control+z");
+  assert.equal(await litCount(page), 1);
+  await page.keyboard.press("Control+z");
+  assert.equal(await litCount(page), 0);
+  assert.doesNotMatch(await page.evaluate(() => window.layoutEditor.state.keymap.source), /ledmap/, "undo restores the file without color code");
+  await page.keyboard.press("Control+Shift+z");
+  await page.keyboard.press("Control+Shift+z");
+  assert.equal(await litCount(page), 2);
+  for (const index of [29, 30, 31]) await page.click(`.key[data-index="${index}"]`, { modifiers: ["Shift"] });
+  assert.match(await page.locator(".paint-target").textContent(), /Painting 4 keys/);
+  await pickSwatch(page, "85,255,255");
+  assert.equal(await litCount(page), 5);
+  assert.equal(await ledOf(page, 30), hsvToHex([85, 255, 255]));
+  await page.keyboard.press("Delete");
+  assert.equal(await litCount(page), 1, "Delete clears the selected colors");
+  await page.click('[data-focus="eyedropper"]');
+  await page.click('.key[data-index="15"]');
+  assert.equal(await page.locator(".hex-input").inputValue(), "#ff0000", "eyedropper picks the key color");
+  assert.equal(await litCount(page), 1, "eyedropper does not paint");
+  await page.keyboard.press("Escape");
+});
+
+step("smart fill: by key type, keys to a layer, gradient and clear", async (page) => {
+  await page.locator("details.by-type summary").click();
+  await page.click('[data-focus="by-type-apply"]');
+  assert.equal(await ledOf(page, 15), hsvToHex(defaultTypeColors.letter), "letters");
+  const keys = await page.evaluate(() => window.layoutEditor.state.keymap.layers[0]);
+  assert.equal(await ledOf(page, keys.indexOf("TG(1)")), hsvToHex(hexToHsv(layerColors[1])), "layer keys glow in their target layer color");
+  assert.equal(await ledOf(page, keys.indexOf("LT(2, KC_SCLN)")), hsvToHex(hexToHsv(layerColors[2])));
+  assert.equal(await page.locator(`.key[data-index="${keys.indexOf("KC_HYPR")}"]`).evaluate((node) => node.classList.contains("lit")), true);
+  await page.selectOption('[data-focus="leads-to"]', "2");
+  await pickSwatch(page, "0,0,255");
+  await page.click('[data-focus="leads-to-apply"]');
+  assert.equal(await ledOf(page, keys.indexOf("LT(2, KC_SCLN)")), "#ffffff");
+  await page.click('[data-focus="gradient-apply"]');
+  assert.equal(await litCount(page), 72);
+  assert.notEqual(await ledOf(page, 0), await ledOf(page, 13), "left and right end differ");
+  await page.click('[data-focus="clear-colors"]');
+  assert.equal(await litCount(page), 0);
+  await page.keyboard.press("Control+z");
+  assert.equal(await litCount(page), 72);
+  await page.click('#mode-toggle [data-mode="keys"]');
+  assert.equal(await page.locator(".board.colors").count(), 0);
+});
+
+async function readFolderFile(page, name) {
+  return page.evaluate(async (fileName) => {
+    const root = await navigator.storage.getDirectory();
+    const folder = await (await root.getDirectoryHandle("lit")).getDirectoryHandle("source");
+    return (await (await folder.getFileHandle(fileName)).getFile()).text();
+  }, name);
+}
+
+const oryxConfig = "#define FLOW_TAP_TERM 100\n\n#undef RGB_MATRIX_TIMEOUT\n#define RGB_MATRIX_TIMEOUT 900000\n\n#undef ENABLE_RGB_MATRIX_SPLASH\n#undef ENABLE_RGB_MATRIX_DIGITAL_RAIN\n";
+
+step("Lighting dialog writes config.h and a ripple block, the build picks both up", async (page) => {
+  await page.evaluate(async (config) => {
+    const root = await navigator.storage.getDirectory();
+    const folder = await (await root.getDirectoryHandle("lit", { create: true })).getDirectoryHandle("source", { create: true });
+    for (const [name, text] of [["keymap.c", await (await fetch("demo/keymap.c")).text()], ["config.h", config]]) {
+      const writable = await (await folder.getFileHandle(name, { create: true })).createWritable();
+      await writable.write(text);
+      await writable.close();
+    }
+    await window.layoutEditor.attachFolder(await root.getDirectoryHandle("lit"));
+  }, oryxConfig);
+  await page.waitForSelector("#sync.live");
+  await openSettings(page);
+  await page.click("#open-lighting");
+  await page.waitForSelector("#lighting[open] .lighting-preview");
+  assert.equal(await page.inputValue("#lighting-timeout"), "15", "reads the timeout from config.h");
+  await page.selectOption("#lighting-effect", "SPLASH");
+  await page.fill("#lighting-timeout", "5");
+  await page.click("#ripple-toggle");
+  await page.click('[data-ripple-color="complementary"]');
+  await page.click("#lighting-save");
+  await page.waitForFunction(() => !document.getElementById("lighting").open);
+  const config = await readFolderFile(page, "config.h");
+  assert.match(config, /^#define FLOW_TAP_TERM 100\n\n#undef RGB_MATRIX_TIMEOUT\n#define RGB_MATRIX_TIMEOUT 300000\n/);
+  assert.doesNotMatch(config, /#undef ENABLE_RGB_MATRIX_SPLASH/);
+  assert.match(config, /#undef ENABLE_RGB_MATRIX_DIGITAL_RAIN/);
+  assert.match(config, /#define RGB_MATRIX_DEFAULT_MODE RGB_MATRIX_SPLASH/);
+  assert.match(config, /#define RGB_MATRIX_KEYPRESSES/);
+  await page.waitForFunction(() => /layout_editor_lighting\(\);/.test(window.layoutEditor.state.keymap.source));
+  await page.waitForTimeout(300);
+  const keymap = await readFolderFile(page, "keymap.c");
+  assert.match(keymap, /layout-editor: lighting begin[\s\S]*LAYOUT_EDITOR_RIPPLE_COLOR 1[\s\S]*layout-editor: lighting end/);
+  await page.waitForFunction(() => window.mockBuilds.some((build) => build.files["config.h"]?.includes("RGB_MATRIX_SPLASH") && build.files["keymap.c"].includes("layout_editor_ripple")), null, { timeout: 8000 });
+  await openSettings(page);
+  await page.click("#open-lighting");
+  await page.waitForSelector("#lighting[open]");
+  assert.equal(await page.inputValue("#lighting-effect"), "SPLASH", "settings are read back");
+  assert.equal(await page.getAttribute("#ripple-toggle", "aria-checked"), "true");
+  await page.click('[data-ripple-color="white"]');
+  await page.locator(".lighting-preview .led-key >> nth=32").click();
+  await page.waitForFunction(() => [...document.querySelectorAll(".lighting-preview .led-key")].some((rect) => {
+    const channels = (rect.style.fill.match(/\d+/g) ?? []).map(Number);
+    return channels.length === 3 && Math.min(...channels) > 100 && Math.max(...channels) - Math.min(...channels) < 40;
+  }), null, { polling: "raf", timeout: 3000 });
+  await page.click("#lighting [data-close]");
+});
+
+step("Colors mode previews the ripple on the board; undo removes the ripple block", async (page) => {
+  await page.keyboard.press("c");
+  await page.waitForSelector(".board.colors");
+  await page.click('.key[data-index="32"]');
+  await page.waitForFunction(() => document.querySelector(".board.rippling") && [...document.querySelectorAll(".board .key")].some((key) => Number(key.style.getPropertyValue("--ripple")) > 0.2), null, { polling: "raf", timeout: 3000 });
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await page.waitForTimeout(400);
+  assert.doesNotMatch(await readFolderFile(page, "keymap.c"), /layout-editor/, "undo removes the generated block byte for byte");
+  await page.keyboard.press("c");
+  await page.waitForSelector(".board:not(.colors)");
 });
 
 step("theme toggle switches theme and remembers it", async (page) => {

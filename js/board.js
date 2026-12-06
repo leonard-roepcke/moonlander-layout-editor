@@ -2,6 +2,7 @@ import { keyPlaceName, layouts, neighborKey } from "./geometry.js";
 import { describeCached as describeKeycode } from "./describe.js";
 import { caseMarkup } from "./board-svg.js";
 import { keysInRect } from "./selection.js";
+import { hsvToHex, isOff } from "./colors.js";
 
 const dragType = "application/x-moonlander-key";
 const minSplitUnit = 42;
@@ -108,9 +109,20 @@ function keyElement(index) {
   return element;
 }
 
+function ledClass(view, index) {
+  if (!view.colors) return "";
+  return isOff(view.colors[index]) ? " unlit" : " lit";
+}
+
+function paintLed(element, view, index) {
+  element.draggable = !view.colors;
+  if (!view.colors || isOff(view.colors[index])) return element.style.removeProperty("--led");
+  element.style.setProperty("--led", hsvToHex(view.colors[index]));
+}
+
 function updateState(element, index, view, focusIndex, chosen) {
   const selected = index === view.selected || chosen.has(index);
-  element.className = `key ${element.dataset.kind}${layouts.split.keys[index].thumb ? " thumb" : ""}${selected ? " selected" : ""}${element.classList.contains("flash") ? " flash" : ""}`;
+  element.className = `key ${element.dataset.kind}${layouts.split.keys[index].thumb ? " thumb" : ""}${selected ? " selected" : ""}${ledClass(view, index)}${element.classList.contains("flash") ? " flash" : ""}`;
   element.setAttribute("aria-pressed", String(selected));
   element.tabIndex = index === focusIndex ? 0 : -1;
 }
@@ -259,14 +271,37 @@ export function renderBoard(container, view, handlers) {
   const focusIndex = view.selected ?? view.cursor ?? 0;
   const chosen = new Set(view.selection ?? []);
   container.classList.toggle("multi", chosen.size > 1);
+  container.classList.toggle("colors", Boolean(view.colors));
   ensureKeys(container).forEach((element, index) => {
     fillKey(element, view.keymap, view.layer, index);
     placeKey(element, layout.keys[index]);
     updateState(element, index, view, focusIndex, chosen);
+    paintLed(element, view, index);
     if (view.flashKeys.has(index)) restartFlash(element);
   });
 }
 
 export function focusKey(container, index) {
   container.querySelector(`.key[data-index="${index}"]`)?.focus({ preventScroll: false });
+}
+
+export function previewLeds(container, indices, color) {
+  indices.forEach((index) => {
+    const key = container.querySelector(`.key[data-index="${index}"]`);
+    if (!key) return;
+    key.classList.toggle("lit", !isOff(color));
+    key.classList.toggle("unlit", isOff(color));
+    if (isOff(color)) key.style.removeProperty("--led");
+    else key.style.setProperty("--led", hsvToHex(color));
+  });
+}
+
+export function paintRipple(container, entries) {
+  container.classList.toggle("rippling", entries.some(Boolean));
+  container.querySelectorAll(".key").forEach((key, index) => {
+    const entry = entries[index];
+    if (!entry) return key.style.removeProperty("--ripple");
+    key.style.setProperty("--ripple", entry.strength.toFixed(3));
+    key.style.setProperty("--ripple-color", entry.color);
+  });
 }

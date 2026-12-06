@@ -113,6 +113,34 @@ export async function connectFolder(directory, onExternalChange) {
     return writing;
   }
 
+  async function siblingHandle(name, create = false) {
+    try {
+      return await found.directory.getFileHandle(name, { create });
+    } catch (error) {
+      if (error.name === "NotFoundError") return null;
+      throw error;
+    }
+  }
+
+  async function readSibling(name) {
+    const handle = await siblingHandle(name);
+    return handle ? (await handle.getFile()).text() : null;
+  }
+
+  async function writeSiblingNow(name, text, expected) {
+    const onDisk = await readSibling(name);
+    if ((onDisk ?? "") !== (expected ?? "")) return { conflict: onDisk ?? "" };
+    const writable = await (await siblingHandle(name, true)).createWritable();
+    await writable.write(text);
+    await writable.close();
+    return { written: true };
+  }
+
+  function writeSibling(name, text, expected) {
+    writing = writing.catch(() => undefined).then(() => writeSiblingNow(name, text, expected));
+    return writing;
+  }
+
   async function siblingFiles() {
     const files = new Map();
     for await (const entry of found.directory.values()) {
@@ -128,6 +156,8 @@ export async function connectFolder(directory, onExternalChange) {
     path: found.path,
     initialText,
     write,
+    readSibling,
+    writeSibling,
     siblingFiles,
     firmwareFiles: () => collectFirmware(directory),
     keymapModified: async () => (await found.handle.getFile()).lastModified,
