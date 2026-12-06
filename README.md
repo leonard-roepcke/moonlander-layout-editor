@@ -6,7 +6,10 @@ View and edit a Moonlander QMK keymap (`keymap.c`, e.g. from an exported source 
 
 - **Open folder (live)** (Chromium-based browsers): pick the folder that contains `keymap.c`. Every edit is written to the file at once, and changes made to the file by anything else (an editor, a script, an AI agent) show up in the app within a second.
 - **Open file…**: open a source `.zip` or a `keymap.c`, edit it, then download `keymap.c` or a source zip.
-- Click a key to edit it, drag a key onto another to swap them, `Ctrl+Z` / `Ctrl+Shift+Z` to undo and redo, `1`–`8` to switch layers.
+- Click a key to edit it, drag a key onto another to swap them, `Ctrl+Z` / `Ctrl+Shift+Z` to undo and redo, `0`–`7` to switch layers.
+- Keyboard first: arrow keys move between keys, `Enter` edits, `Delete` makes a key transparent, `Ctrl+K` searches keys, layers and actions, `?` lists all shortcuts.
+- "Press a key" in the key editor assigns whatever you press on your own keyboard (shortcuts such as `Ctrl+C` included).
+- Light and dark theme (follows the system setting until you pick one); on a phone the two halves are stacked for reading.
 
 Only the `keymaps[]` array is rewritten; everything else in `keymap.c` (macros, LED maps, …) stays exactly as it was. An unchanged file round-trips byte for byte.
 
