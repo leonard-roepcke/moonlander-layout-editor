@@ -1,54 +1,195 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Moonlander Layout Editor</title>
   <meta name="description" content="View and edit Moonlander QMK keymaps (keymap.c or exported source zip) in the browser, with live sync to a local folder.">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0e1016">
+  <script>
+    document.documentElement.dataset.theme = localStorage.getItem("theme") ?? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  </script>
   <link rel="stylesheet" href="style.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='1' y='3' width='14' height='10' rx='2' fill='%237aa2f7'/></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%237c9cff'/><g fill='%230e1016'><rect x='5' y='9' width='9' height='13' rx='2' transform='rotate(-8 9.5 15.5)'/><rect x='18' y='9' width='9' height='13' rx='2' transform='rotate(8 22.5 15.5)'/></g></svg>">
 </head>
 <body>
+  <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.2l2 2.2h8.8A1.5 1.5 0 0 1 21 9.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11 3.5l1.8 4.7 4.7 1.8-4.7 1.8L11 16.5l-1.8-4.7L4.5 10l4.7-1.8z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><path d="M4.5 8h15v10.5a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5z"/><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M10 12h4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.4"/><path d="M12 17v.1"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.8v.1"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4.2a2 2 0 0 1 3.4 0l7.4 12.8a2 2 0 0 1-1.7 3H4.6a2 2 0 0 1-1.7-3z"/><path d="M12 9.5v4"/><path d="M12 16.8v.1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8L16.2 9.8"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10.5 10h.01M14.5 10h.01M18 10h.01M8 14h8"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-transparent" viewBox="0 0 24 24"><path d="M5 7h14l-7 11z"/></symbol>
+    <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/></symbol>
+    <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.2c0 4.4-3 8.2-7 9.8-4-1.6-7-5.4-7-9.8V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2.5L4.5 13.5H11l-1 8 8.5-11H12z"/></symbol>
+    <symbol id="i-brand" viewBox="0 0 24 24"><rect x="2.6" y="6" width="8" height="11" rx="2" transform="rotate(-9 6.6 11.5)"/><rect x="13.4" y="6" width="8" height="11" rx="2" transform="rotate(9 17.4 11.5)"/><path d="M5.5 15.5l3 2.4M18.5 15.5l-3 2.4"/></symbol>
+  </svg>
+
+  <a class="skip-link" href="#board">Skip to keyboard</a>
+
   <header class="topbar">
-    <h1>Moonlander Layout Editor</h1>
-    <div class="actions">
-      <button id="open-folder" class="primary" title="Pick the folder that contains keymap.c. Edits are written straight to disk, and changes made on disk show up here live.">Open folder (live)</button>
-      <button id="open-file" title="Open an exported source .zip or a keymap.c">Open file…</button>
-      <input id="file-input" type="file" accept=".zip,.c" hidden>
-      <button id="load-demo">Demo</button>
-      <span class="divider"></span>
-      <button id="undo" title="Undo (Ctrl+Z)" disabled>Undo</button>
-      <button id="redo" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
-      <span class="divider"></span>
-      <button id="download-c" disabled>keymap.c ↓</button>
-      <button id="download-zip" disabled>Source zip ↓</button>
+    <div class="brand">
+      <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-brand"/></svg></span>
+      <div class="brand-text">
+        <h1>Moonlander Layout Editor</h1>
+        <span class="brand-sub">QMK keymap editor</span>
+      </div>
+    </div>
+    <div class="actions" role="toolbar" aria-label="Main actions">
+      <div class="group">
+        <button id="open-folder" class="primary" data-tip="Pick the folder that contains keymap.c.&#10;Edits are written straight to disk; changes made on disk show up here live.">
+          <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span class="label">Open folder</span><span class="pill">Live</span>
+        </button>
+        <button id="open-file" data-tip="Open an exported source .zip or a keymap.c">
+          <svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><span class="label">Open file…</span>
+        </button>
+        <input id="file-input" type="file" accept=".zip,.c" hidden>
+      </div>
+      <div class="group segmented" role="group" aria-label="History">
+        <button id="undo" class="icon-button" aria-label="Undo" data-tip="Undo · Ctrl+Z" disabled><svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg></button>
+        <button id="redo" class="icon-button" aria-label="Redo" data-tip="Redo · Ctrl+Shift+Z" disabled><svg class="icon" aria-hidden="true"><use href="#i-redo"/></svg></button>
+      </div>
+      <div class="group segmented" role="group" aria-label="Download">
+        <button id="download-c" data-tip="Download the edited keymap.c" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span class="label">keymap.c</span></button>
+        <button id="download-zip" data-tip="Download the whole source folder as a zip, ready to compile" disabled><svg class="icon" aria-hidden="true"><use href="#i-archive"/></svg><span class="label">Source zip</span></button>
+      </div>
+      <button id="open-palette" class="search-trigger" aria-label="Search keys and actions" aria-keyshortcuts="Control+K">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span class="label">Search</span><span class="kbd-group"><kbd>Ctrl</kbd><kbd>K</kbd></span>
+      </button>
+      <button id="theme-toggle" class="icon-button" aria-label="Switch theme">
+        <svg class="icon theme-sun" aria-hidden="true"><use href="#i-sun"/></svg><svg class="icon theme-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+      </button>
+      <button class="icon-button" data-open-help aria-label="Keyboard shortcuts and about" data-tip="Shortcuts & about · ?" aria-keyshortcuts="Shift+Slash">
+        <svg class="icon" aria-hidden="true"><use href="#i-help"/></svg>
+      </button>
     </div>
   </header>
 
-  <div id="status" class="status" role="status"></div>
-  <div id="reconnect" class="banner" hidden>
-    <span>Reconnect to the last folder <strong id="reconnect-name"></strong> to keep syncing?</span>
-    <button id="reconnect-button" class="primary">Reconnect</button>
+  <div class="docbar">
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+    <div id="reconnect" class="banner" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#i-zap"/></svg>
+      <span>Reconnect to the last folder <strong id="reconnect-name"></strong> to keep syncing?</span>
+      <button id="reconnect-button" class="primary">Reconnect</button>
+    </div>
   </div>
 
   <main id="workspace" hidden>
     <nav id="layers" class="layers" aria-label="Layers"></nav>
-    <section class="board-wrap">
-      <div id="board" class="board"></div>
-      <p class="hint">Click a key to edit it · drag a key onto another to swap · ▽ = transparent (small text = base-layer key it usually falls through to) · keys 0–7 switch layers</p>
+    <section class="board-area" aria-labelledby="board-heading">
+      <div class="board-head">
+        <h2 id="board-heading" class="board-title"><span class="layer-dot" aria-hidden="true"></span><span id="board-layer-name">Layer 0</span><span id="board-layer-sub" class="board-sub">Base</span></h2>
+        <p class="board-hint"><span>Click a key to edit</span><span>Drag to swap</span><span><kbd>←</kbd><kbd>→</kbd> move</span><span><kbd>Del</kbd> clear</span></p>
+      </div>
+      <div class="board-wrap">
+        <div id="board" class="board" role="group" aria-label="Keyboard keys. Arrow keys move between keys, Enter edits the key."></div>
+      </div>
     </section>
-    <aside id="editor" class="editor"></aside>
+    <aside id="editor" class="editor" aria-labelledby="editor-title"></aside>
   </main>
 
-  <section id="welcome" class="welcome">
-    <h2>Open a layout</h2>
-    <ol>
-      <li>In Oryx, use <em>Download source</em> to get the source <code>.zip</code> of your layout (or use any QMK <code>keymap.c</code> written for <code>LAYOUT_moonlander</code>).</li>
-      <li>Unzip it, then click <strong>Open folder (live)</strong> and pick the unzipped folder. Every edit is saved straight to <code>keymap.c</code>, and changes made to the file by other tools (an editor, a script, an AI agent) appear here within a second.</li>
-      <li>No Chromium-based browser? Use <strong>Open file…</strong> with the zip or <code>keymap.c</code>, then download the result.</li>
+  <section id="welcome" class="welcome" aria-labelledby="welcome-title">
+    <div class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Runs entirely in your browser</p>
+        <h2 id="welcome-title">Shape every key of your Moonlander.</h2>
+        <p class="lead">Open a QMK <code>keymap.c</code>, remap keys, tap/hold combos and layers on a true-to-life split board, then save straight back to disk.</p>
+        <div class="cta-row">
+          <button id="load-demo" class="primary large"><svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg>Try the demo layout</button>
+          <button class="large" data-action="open-folder"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Open folder</button>
+          <button class="large ghost" data-action="open-file"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>Open file…</button>
+        </div>
+      </div>
+      <div id="hero-board" class="hero-visual"></div>
+    </div>
+    <ol class="steps">
+      <li class="step">
+        <span class="step-icon"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></span>
+        <span class="step-number">Step 1</span>
+        <h3>Get the source</h3>
+        <p>In Oryx choose <em>Download source</em>, or use any QMK <code>keymap.c</code> written for <code>LAYOUT_moonlander</code>.</p>
+      </li>
+      <li class="step">
+        <span class="step-icon"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></span>
+        <span class="step-number">Step 2</span>
+        <h3>Open it here</h3>
+        <p><strong>Open folder</strong> keeps <code>keymap.c</code> in live sync: edits save instantly, and changes from your editor or scripts appear within a second. Any browser can use <strong>Open file…</strong> and download the result.</p>
+      </li>
+      <li class="step">
+        <span class="step-icon"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></span>
+        <span class="step-number">Step 3</span>
+        <h3>Edit and flash</h3>
+        <p>Click keys to remap them, drag to swap, add layers. Compile the folder with QMK and flash the firmware, e.g. with Keymapp.</p>
+      </li>
     </ol>
-    <p class="small">Everything stays in your browser. Nothing is uploaded.</p>
   </section>
+
+  <footer class="footer">
+    <span>Moonlander Layout Editor · your files never leave this device</span>
+    <span class="footer-links"><button class="link-button" data-open-help>Shortcuts &amp; about</button><span>Not affiliated with ZSA.</span></span>
+  </footer>
+
+  <dialog id="palette" class="palette" aria-label="Command palette">
+    <div class="palette-search">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+      <input type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" placeholder="Search keys, layers and actions…" autocomplete="off" spellcheck="false">
+      <kbd>Esc</kbd>
+    </div>
+    <ul id="palette-list" class="palette-list" role="listbox" aria-label="Results"></ul>
+    <div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>Enter</kbd> run</span><span>Type a key name, e.g. “enter”, to jump to it or assign it</span></div>
+  </dialog>
+
+  <dialog id="help" class="help" aria-labelledby="help-title">
+    <header class="dialog-head">
+      <h2 id="help-title">Shortcuts &amp; about</h2>
+      <button class="icon-button" data-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="help-body">
+      <section>
+        <h3>Keyboard</h3>
+        <dl class="shortcuts">
+          <div><dt><kbd>Ctrl</kbd><kbd>K</kbd></dt><dd>Search keys, layers and actions</dd></div>
+          <div><dt><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd></dt><dd>Move between keys</dd></div>
+          <div><dt><kbd>Enter</kbd></dt><dd>Edit the focused key</dd></div>
+          <div><dt><kbd>Esc</kbd></dt><dd>Back to the keyboard / close the editor</dd></div>
+          <div><dt><kbd>Del</kbd></dt><dd>Make the selected key transparent</dd></div>
+          <div><dt><kbd>0</kbd>–<kbd>7</kbd></dt><dd>Switch layer</dd></div>
+          <div><dt><kbd>Ctrl</kbd><kbd>Z</kbd></dt><dd>Undo</dd></div>
+          <div><dt><kbd>Ctrl</kbd><kbd>⇧</kbd><kbd>Z</kbd></dt><dd>Redo</dd></div>
+          <div><dt><kbd>?</kbd></dt><dd>This dialog</dd></div>
+        </dl>
+      </section>
+      <section>
+        <h3>Concepts</h3>
+        <dl class="concepts">
+          <div><dt>Layer</dt><dd>An alternative set of meanings for every key, like Shift for the whole keyboard. Layer 0 is the base.</dd></div>
+          <div><dt>Tap / hold</dt><dd>One key, two jobs: tapping types a key, holding acts as a modifier or turns on a layer.</dd></div>
+          <div><dt>Transparent ▽</dt><dd>The key does whatever the layer below does at the same spot.</dd></div>
+          <div><dt>Live sync</dt><dd>With a folder open, every edit is saved to <code>keymap.c</code> at once, and edits made elsewhere show up here.</dd></div>
+        </dl>
+        <h3>About</h3>
+        <p>Only the <code>keymaps[]</code> array is rewritten; macros, LED maps and everything else in <code>keymap.c</code> stay exactly as they were. Nothing is uploaded.</p>
+        <p class="muted">Independent open-source tool. Not affiliated with ZSA.</p>
+      </section>
+    </div>
+  </dialog>
 
   <script type="module" src="js/app.js"></script>
 </body>
